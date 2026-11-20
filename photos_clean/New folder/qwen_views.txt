@@ -1,5 +1,6 @@
-## 2026-11-06 11:10  Screenshot_2026-11-06_104050_az045.png  seed 42  steps 4  cfg 1  1536x1136  clean  photos: Screenshot 2026-11-06 104050.png:45
+## 2026-11-10 10:09  Screenshot_2026-11-06_104050_az045.png  seed 42  steps 4  cfg 1  768x1360  fit crop [471, 36, 544, 964] of [1551, 1150], building [18, 25, 637, 1119] fill 0.81  photos: Screenshot 2026-11-06 104050.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -7,8 +8,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 11:11  Screenshot_2026-11-06_104127_az045.png  seed 42  steps 4  cfg 1  1536x1152  clean  photos: Screenshot 2026-11-06 104127.png:45
+## 2026-11-10 10:10  Screenshot_2026-11-06_104127_az045.png  seed 42  steps 4  cfg 1  1280x816  fit crop [336, 312, 891, 568] of [1550, 1152], building [133, 80, 1150, 729] fill 0.80  photos: Screenshot 2026-11-06 104127.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -16,8 +18,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 11:12  Screenshot_2026-11-06_104238_az045.png  seed 42  steps 4  cfg 1  1536x1136  clean  photos: Screenshot 2026-11-06 104238.png:45
+## 2026-11-10 10:11  Screenshot_2026-11-06_104238_az045.png  seed 42  steps 4  cfg 1  912x1152  fit crop [446, 136, 654, 826] of [1551, 1150], building [141, 270, 762, 915] fill 0.68  photos: Screenshot 2026-11-06 104238.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -25,8 +28,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 11:12  Screenshot_2026-11-06_104302_az045.png  seed 42  steps 4  cfg 1  1552x1136  clean  photos: Screenshot 2026-11-06 104302.png:45
+## 2026-11-10 10:12  Screenshot_2026-11-06_104302_az045.png  seed 42  steps 4  cfg 1  1280x816  fit crop [298, 276, 940, 599] of [1552, 1148], building [110, 33, 1240, 763] fill 0.89  photos: Screenshot 2026-11-06 104302.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -34,8 +38,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 11:13  Screenshot_2026-11-06_104415_az045.png  seed 42  steps 4  cfg 1  1552x1136  clean  photos: Screenshot 2026-11-06 104415.png:45
+## 2026-11-10 10:12  Screenshot_2026-11-06_104415_az045.png  seed 42  steps 4  cfg 1  1360x768  fit crop [173, 265, 1239, 700] of [1552, 1146], building [209, 120, 1215, 672] fill 0.74  photos: Screenshot 2026-11-06 104415.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -43,8 +48,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 11:14  Screenshot_2026-11-06_104458_az045.png  seed 42  steps 4  cfg 1  1536x1152  clean  photos: Screenshot 2026-11-06 104458.png:45
+## 2026-11-10 10:13  Screenshot_2026-11-06_104458_az045.png  seed 42  steps 4  cfg 1  944x1104  fit crop [464, 240, 601, 703] of [1549, 1150], building [147, 190, 774, 949] fill 0.69  photos: Screenshot 2026-11-06 104458.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -52,8 +58,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 11:14  Screenshot_2026-11-06_104721_az045.png  seed 42  steps 4  cfg 1  1536x1136  clean  photos: Screenshot 2026-11-06 104721.png:45
+## 2026-11-10 10:14  Screenshot_2026-11-06_104721_az045.png  seed 42  steps 4  cfg 1  1152x912  fit crop [386, 234, 787, 623] of [1552, 1151], building [132, 66, 1017, 783] fill 0.79  photos: Screenshot 2026-11-06 104721.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -61,8 +68,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 11:15  Screenshot_2026-11-06_104809_az045.png  seed 42  steps 4  cfg 1  1552x1136  clean  photos: Screenshot 2026-11-06 104809.png:45
+## 2026-11-10 10:15  Screenshot_2026-11-06_104809_az045.png  seed 42  steps 4  cfg 1  1232x848  fit crop [196, 169, 1176, 809] of [1551, 1147], building [99, 35, 1177, 806] fill 0.91  photos: Screenshot 2026-11-06 104809.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -70,8 +78,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 11:16  Screenshot_2026-11-06_104855_az045.png  seed 42  steps 4  cfg 1  1536x1136  clean  photos: Screenshot 2026-11-06 104855.png:45
+## 2026-11-10 10:17  Screenshot_2026-11-06_104855_az045.png  seed 42  steps 4  cfg 1  1088x960  fit crop [373, 238, 800, 706] of [1549, 1149], building [218, 232, 873, 770] fill 0.60  photos: Screenshot 2026-11-06 104855.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -79,8 +88,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 11:16  Screenshot_2026-11-06_104942_az045.png  seed 42  steps 4  cfg 1  1552x1136  clean  photos: Screenshot 2026-11-06 104942.png:45
+## 2026-11-10 10:22  Screenshot_2026-11-06_104942_az045.png  seed 42  steps 4  cfg 1  1072x976  fit crop [152, 29, 1186, 1080] of [1551, 1145], building [56, 70, 958, 876] fill 0.84  photos: Screenshot 2026-11-06 104942.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -88,8 +98,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 11:17  Screenshot_2026-11-06_105225_az045.png  seed 42  steps 4  cfg 1  1536x1136  clean  photos: Screenshot 2026-11-06 105225.png:45
+## 2026-11-10 10:23  Screenshot_2026-11-06_105225_az045.png  seed 42  steps 4  cfg 1  1360x768  fit crop [29, 193, 1488, 840] of [1551, 1150], building [294, 212, 1098, 591] fill 0.59  photos: Screenshot 2026-11-06 105225.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -97,8 +108,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 13:25  done_az045.png  seed 42  steps 4  cfg 1  1536x1136  clean  photos: Screenshot 2026-11-06 104050.png:45
+## 2026-11-10 10:24  Screenshot_2026-11-06_131204_az045.png  seed 42  steps 4  cfg 1  1136x928  fit crop [349, 235, 864, 706] of [1550, 1092], building [219, 121, 908, 819] fill 0.75  photos: Screenshot 2026-11-06 131204.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -106,8 +118,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 13:26  Screenshot_2026-11-06_104855_az045.png  seed 42  steps 4  cfg 1  1536x1136  clean  photos: Screenshot 2026-11-06 104855.png:45
+## 2026-11-10 10:26  Screenshot_2026-11-06_131239_az045.png  seed 42  steps 4  cfg 1  1360x768  fit crop [290, 272, 1019, 575] of [1551, 1092], building [269, 134, 1094, 669] fill 0.70  photos: Screenshot 2026-11-06 131239.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -115,8 +128,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 13:27  Screenshot_2026-11-06_131204_az045.png  seed 42  steps 4  cfg 1  1584x1120  clean  photos: Screenshot 2026-11-06 131204.png:45
+## 2026-11-10 10:27  Screenshot_2026-11-06_131455_az045.png  seed 42  steps 4  cfg 1  1216x864  fit crop [327, 235, 917, 652] of [1550, 1094], building [256, 133, 972, 731] fill 0.69  photos: Screenshot 2026-11-06 131455.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -124,8 +138,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 13:28  Screenshot_2026-11-06_131239_az045.png  seed 42  steps 4  cfg 1  1584x1120  clean  photos: Screenshot 2026-11-06 131239.png:45
+## 2026-11-10 10:28  Screenshot_2026-11-06_131641_az045.png  seed 42  steps 4  cfg 1  1264x832  fit crop [134, 97, 1330, 876] of [1549, 1094], building [63, 36, 1211, 793] fill 0.91  photos: Screenshot 2026-11-06 131641.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -133,8 +148,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 13:29  Screenshot_2026-11-06_131455_az045.png  seed 42  steps 4  cfg 1  1584x1120  clean  photos: Screenshot 2026-11-06 131455.png:45
+## 2026-11-10 10:29  Screenshot_2026-11-06_131818_az045.png  seed 42  steps 4  cfg 1  1168x896  fit crop [26, 16, 1373, 1053] of [1550, 1094], building [55, 46, 1113, 847] fill 0.91  photos: Screenshot 2026-11-06 131818.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -142,8 +158,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 13:29  Screenshot_2026-11-06_131641_az045.png  seed 42  steps 4  cfg 1  1584x1120  clean  photos: Screenshot 2026-11-06 131641.png:45
+## 2026-11-10 10:30  Screenshot_2026-11-06_131901_az045.png  seed 42  steps 4  cfg 1  1360x768  fit crop [267, 285, 982, 555] of [1549, 1093], building [227, 134, 1126, 655] fill 0.68  photos: Screenshot 2026-11-06 131901.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -151,8 +168,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 13:30  Screenshot_2026-11-06_131818_az045.png  seed 42  steps 4  cfg 1  1584x1120  clean  photos: Screenshot 2026-11-06 131818.png:45
+## 2026-11-10 10:31  Screenshot_2026-11-06_131958_az045.png  seed 42  steps 4  cfg 1  1264x832  fit crop [184, 175, 1146, 754] of [1551, 1096], building [142, 115, 1116, 737] fill 0.77  photos: Screenshot 2026-11-06 131958.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -160,8 +178,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 13:31  Screenshot_2026-11-06_131901_az045.png  seed 42  steps 4  cfg 1  1584x1120  clean  photos: Screenshot 2026-11-06 131901.png:45
+## 2026-11-10 10:32  Screenshot_2026-11-06_132009_az045.png  seed 42  steps 4  cfg 1  1184x880  fit crop [175, 142, 1173, 872] of [1551, 1095], building [52, 86, 1119, 809] fill 0.90  photos: Screenshot 2026-11-06 132009.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -169,8 +188,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 13:31  Screenshot_2026-11-06_131958_az045.png  seed 42  steps 4  cfg 1  1584x1120  clean  photos: Screenshot 2026-11-06 131958.png:45
+## 2026-11-10 10:34  Screenshot_2026-11-06_132026_az045.png  seed 42  steps 4  cfg 1  1360x768  fit crop [0, 193, 1355, 765] of [1552, 1092], building [50, 39, 1243, 665] fill 0.88  photos: Screenshot 2026-11-06 132026.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -178,8 +198,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 13:32  Screenshot_2026-11-06_132009_az045.png  seed 42  steps 4  cfg 1  1584x1120  clean  photos: Screenshot 2026-11-06 132009.png:45
+## 2026-11-10 10:35  Screenshot_2026-11-06_132102_az045.png  seed 42  steps 4  cfg 1  1344x784  fit crop [270, 277, 1017, 593] of [1550, 1096], building [259, 178, 1068, 648] fill 0.60  photos: Screenshot 2026-11-06 132102.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
@@ -187,26 +208,9 @@ Pure white background all around. The building ends cleanly at its base and stan
 Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
 Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
 
-## 2026-11-06 13:33  Screenshot_2026-11-06_132026_az045.png  seed 42  steps 4  cfg 1  1584x1120  clean  photos: Screenshot 2026-11-06 132026.png:45
+## 2026-11-10 10:36  Screenshot_2026-11-06_132139_az045.png  seed 42  steps 4  cfg 1  1024x1024  fit crop [380, 124, 815, 815] of [1551, 1094], building [48, 27, 957, 872] fill 0.89  photos: Screenshot 2026-11-06 132139.png:45
 Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
-Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
-Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
-Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
-Pure white background all around. The building ends cleanly at its base and stands on nothing.
-Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
-Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
-
-## 2026-11-06 13:33  Screenshot_2026-11-06_132102_az045.png  seed 42  steps 4  cfg 1  1584x1120  clean  photos: Screenshot 2026-11-06 132102.png:45
-Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
-Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
-Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
-Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.
-Pure white background all around. The building ends cleanly at its base and stands on nothing.
-Even soft daylight from all sides: no cast shadows on or around the building, no dark sides, no sun highlights.
-Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.
-
-## 2026-11-06 13:34  Screenshot_2026-11-06_132139_az045.png  seed 42  steps 4  cfg 1  1584x1120  clean  photos: Screenshot 2026-11-06 132139.png:45
-Clean up Picture 1 without changing its camera: keep exactly the same viewpoint, angle, height, perspective, framing and zoom, so the building stays at the same place and the same size in the picture. Do not rotate, move, zoom, straighten or re-frame the view.
+The building already fills almost all of Picture 1: keep every part of it inside the picture, nothing of it cut off at the edges.
 Keep only the main building in the centre of the picture, with everything that is built onto it: towers, spires, roofs, gables, dormers, chimneys, porches, stairs and side wings.
 Remove everything else: neighbouring buildings (cut them off cleanly where they touch it), map labels, pins, icons, text and logos, trees, bushes, grass, cars, people, signs, street lamps, poles, wires, fences, scaffolding, the ground, roads, squares, pavements, water and sky. Where something covered part of the building, continue its walls, windows and roof behind it.
 Keep the building exactly as it is: same shape and proportions, same number and positions of windows, doors, gables, towers, buttresses and dormers, same roof shapes, materials and colours.

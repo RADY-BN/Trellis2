@@ -1,10 +1,36 @@
 """
 blender_lowpoly.py - make a light low-poly copy of a building GLB and bake its texture onto it, in Blender.
 
-The amount of reduction depends on the shape: the script keeps removing triangles until the low poly would
-move away from the original surface by more than --error. Flat walls go first, so a simple house ends up
-with few triangles and a detailed church keeps more. Then it makes new UVs and bakes color + normal map
-(optionally roughness) from the original, exactly like doing it by hand (Cycles, Selected to Active).
+Ways to reduce (--method):
+
+  auto (default)   merge, unless the generated surface is too open to merge (--open-max): then vox_press, with
+                   a NOTE that making the model again (other seed) may be better. Then the look check: original
+                   and low poly rendered from 8 sides, one-sided like Unreal, compared (see-through / outline /
+                   colour, lower is better) -> log + <name>_check.json; a NOTE when it looks off.
+  merge            Keep the generated surface and repair it instead of rebuilding: seams welded, holes closed,
+                   every face turned to the side it is seen from (only sealed inner shells nobody can see are
+                   dropped), then triangles removed until the low poly would move more than --error-cm (3 cm,
+                   at least 3x the surface ripple) away. Windows, doors, roof windows and frames stay as real
+                   geometry (Abtsbrede 47: 11-17k tris with windows vs 2,380 flat; 54: 14,254 vs 19,983).
+  vox_press        Voxel remesh at one grid cell first (a low-pass filter: roof-tile relief
+                   and bumps are averaged away, the surface becomes clean planes), doors / garage doors /
+                   windows the repair lost are rebuilt as solid panels set back into the wall (--openings),
+                   then the walls are made flat, Remesh Sharp on the grid, tidy, Planar, tidy. Lightest and
+                   cleanest in the 2026-11-17 comparison (remesh_compare.py, which holds the code: it must be in
+                   the same folder). Abtsbrede 54: 74,883 tris with flat -> 19,983; the roof's board layer no
+                   longer shows through as brown stripes.
+  flat             (v6) Remesh + Planar. The big flat parts (walls, roof sides) are made really flat. Small relief
+                   on them that the simplified mesh could not hold cleanly (shallow window recesses, frames,
+                   sills) is pressed into the wall - it stays in the texture and normal map - and
+                   everything deeper is kept. Then the model is rebuilt on a coarser grid (Remesh Sharp),
+                   flat areas are merged (Decimate Planar) and jagged leftovers tidied. The shape of the
+                   building stays crisp; --detail sets how small a detail may be.
+  collapse         The earlier way: keep removing triangles (Decimate Collapse) until the low poly would
+                   move away from the original surface by more than --error. Keeps soft/round shapes
+                   closer, but walls get slightly bent triangles at low counts.
+
+Then it makes new UVs and bakes color + normal map (optionally roughness) from the original, exactly like
+doing it by hand (Cycles, Selected to Active).
 
 Repair first (default): the original from the generator has gaps, cracks, open edges, loose flaps and
 inward-facing triangles. The script rebuilds it as one clean, closed surface (Remesh Sharp closes every
@@ -15,26 +41,46 @@ outward, so it also works with one-sided materials (Unreal). --no-repair keeps t
 
 Run it with Blender's own exe (no extra packages needed), from the TRELLIS.2 folder:
 
-  "C:\\Program Files\\Blender Foundation\\Blender 4.2\\blender.exe" -b -P blender_lowpoly.py -- glb\\high\\house.glb
+  "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe" -b -P blender_lowpoly.py -- glb\\high\\house.glb
   ... -- glb\\high                         all .glb files in that folder
-  ... -- house.glb --error 0.001           stricter: more triangles, closer to the original
-  ... -- house.glb --error 0.005           looser: fewer triangles
+  ... -- house.glb --detail 300            finer: smaller details kept, more triangles (default 200)
+  ... -- house.glb --detail 130            coarser: only the bigger shapes, fewer triangles
+  ... -- house.glb --relief 0.5            press less relief flat (keeps shallower windows as geometry)
+  ... -- house.glb --method collapse --error 0.001     the earlier way, stricter
   ... -- house.glb --low my_low.glb        bake only: use your own low poly (made by hand or by lowpoly.py)
 
 Output: <input folder>\\lowpoly_blender\\<name>.glb  (textures inside the glb). Existing results are skipped
 unless --overwrite, so a folder run can be restarted.
 
-Main options
+Main options, --method vox_press / flat
+  --openings recess    vox_press: doors / garage doors / windows the repair lost become solid panels set back
+                       into the wall (recess), on the wall (flush) or are left as holes (off). Only where the
+                       sheet sits IN a wall: building behind it and wall above it (no verge boards / gable flaps)
+  --vox 1              vox_press: voxel size in grid cells (2 = lighter, small dormers suffer)
+  --detail 200         grid cells across the model's longest side; a detail smaller than about one cell is
+                       gone (20 m house: 10 cm, 100 m church: 50 cm). Triangles grow roughly with its square.
+                       40 - 600; above ~230 the rebuild gets 4x heavier (several GB of memory, minutes).
+  --detail-cm 15       the same as a cell size in cm (only if the model is in metres)
+  --relief 1.5         a detail on a flat wall/roof (window recess, frame, sill) that stays within twice this
+                       many cells of it is pressed flat as a whole - it stays in the texture; deeper
+                       details keep their shape. 0 = keep all relief.
+  --planar 8           flat areas are merged up to this angle (degrees)
+  --tidy 0.1           last pass may move the surface by this share of a cell (0 = off): removes jagged
+                       outlines without bending the walls. 0.25 = clearly fewer triangles, slightly bent.
+
+Main options, --method collapse
   --error 0.002        allowed distance from the original, as a share of the model's size (0.002 = 0.2 %,
                        e.g. 4 cm on a 20 m house). 99 % of the surface must stay within it, nothing beyond 3x.
   --error-cm 5         the same in cm (only if the model is in metres)
                        Generated models have a small ripple everywhere. The allowed error is never set below
                        3x that ripple (otherwise the low poly just copies noise); the normal map keeps the
                        ripple's look. --strict turns this off.
-  --planar 5           first merge flat areas up to 5 degrees (Decimate Planar); 0 = off (default).
+  --planar 5           first merge flat areas up to 5 degrees (Decimate Planar); 0 = off (default here).
                        Only kept as far as the --error check allows. Helps on clean models (hand-made,
                        LoD2); on generated ones the ripple stops it, the normal reduction does the work.
-  --max-faces 50000    never more triangles than this (0 = no limit)
+
+Both
+  --max-faces 50000    never more triangles than this (0 = no limit; flat: only in the tidy pass)
   --min-faces 300      never fewer
   --tex 4096           texture size (default: same as the original's biggest texture, at least 2048)
   --maps color normal roughness   which textures to bake (default: color normal)
@@ -51,6 +97,7 @@ texture and tick "Flip Green Channel".
 """
 import argparse
 import gc
+import json
 import math
 import os
 import sys
@@ -82,7 +129,28 @@ def parse_args():
     p.add_argument("--error-cm", type=float, default=0.0, help="allowed error in cm (model in metres)")
     p.add_argument("--strict", action="store_true",
                    help="use --error as given even if it is below the model's surface noise")
-    p.add_argument("--planar", type=float, default=0.0, help="merge flat areas up to this angle first (deg)")
+    p.add_argument("--method", choices=["auto", "merge", "vox_press", "flat", "collapse"], default="auto",
+                   help="auto = merge, unless the generated surface is too open to merge (then vox_press); "
+                        "merge = keep the original surface: weld, close its holes, turn faces, reduce by error "
+                        "(windows, doors, roof windows stay as geometry); vox_press = rebuild on a grid "
+                        "(clean but small relief is lost); flat = v6; collapse = by error on the rebuilt surface")
+    p.add_argument("--open-max", type=float, default=70.0,
+                   help="auto: up to this much open edge (length x size / area, after welding) the surface is "
+                        "merged; above it it is rebuilt (Abtsbrede 54: 0.3, 47: 29, 43 with its holes unfilled: 160)")
+    p.add_argument("--no-look-check", action="store_true",
+                   help="skip the look check (original vs low poly rendered from 8 sides, one-sided like Unreal)")
+    p.add_argument("--vox", type=float, default=1.0, help="vox_press: voxel size in grid cells")
+    p.add_argument("--openings", default="recess", choices=["recess", "flush", "off"],
+                   help="vox_press: rebuild doors / garage doors / windows the repair lost, set back into the wall "
+                        "(recess), on the wall (flush) or not at all (off)")
+    p.add_argument("--recess", type=float, default=1.5, help="vox_press: depth (cells) of closed see-through holes")
+    p.add_argument("--recess-max", type=float, default=4.0, help="vox_press: deepest panel recess kept (cells)")
+    p.add_argument("--detail", type=float, default=200.0, help="flat: grid cells across the longest side")
+    p.add_argument("--detail-cm", type=float, default=0.0, help="flat: cell size in cm (model in metres)")
+    p.add_argument("--relief", type=float, default=1.5, help="flat: relief up to this many cells is pressed flat")
+    p.add_argument("--tidy", type=float, default=0.1, help="flat: last pass may move the surface this share of a cell")
+    p.add_argument("--planar", type=float, default=None,
+                   help="merge flat areas up to this angle (deg); default 8 for flat, 0 for collapse")
     p.add_argument("--keep-holes", action="store_true", help="don't close the holes of the original")
     p.add_argument("--no-repair", action="store_true",
                    help="don't rebuild a closed surface first (keeps the original's gaps and thin flaps)")
@@ -91,7 +159,10 @@ def parse_args():
     p.add_argument("--min-faces", type=int, default=300)
     p.add_argument("--max-faces", type=int, default=0)
     p.add_argument("--tex", type=int, default=0, help="texture size (0 = like the original, >= 2048)")
-    p.add_argument("--maps", nargs="+", default=["color", "normal"], choices=["color", "normal", "roughness"])
+    p.add_argument("--maps", nargs="+", default=["color", "normal", "roughness"],
+                   choices=["color", "normal", "roughness"],
+                   help="maps to bake (default all three: the generator marks glass as smooth - without the "
+                        "roughness map the windows come out matte and dead)")
     p.add_argument("--smooth-angle", type=float, default=30.0)
     p.add_argument("--samples", type=int, default=16, help="bake samples per pixel")
     p.add_argument("--single-sided", action="store_true")
@@ -102,6 +173,13 @@ def parse_args():
     a = p.parse_args(argv)
     if a.low and len(a.inputs) != 1:
         p.error("--low works with exactly one high poly input")
+    if a.method in ("flat", "vox_press") and a.no_repair:
+        print(f"--no-repair: the {a.method} method needs the rebuilt closed surface, using --method collapse")
+        a.method = "collapse"
+    if a.method == "merge":
+        a.no_repair = True                          # merge = the original's own surface, not a rebuilt one
+    if a.planar is None and a.method != "auto":     # auto: set once the method is chosen (process)
+        a.planar = 8.0 if a.method in ("flat", "vox_press") else 0.0
     return a
 
 
@@ -338,6 +416,19 @@ def prepare_high(high, size, smooth_angle):
     bm.free()
     clear_custom_normals(high)
     smooth_by_angle(high, smooth_angle)
+
+
+def openness(obj, size):
+    """How open the generated surface is: total length of open edges after welding seams (0.5 cm), x size,
+    / surface area - the same for a house and a cathedral. A few window sheets: ~30; a mesh whose hole filling
+    was skipped by the generator (Abtsbrede 43, 2026-11-20): 160."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.005 if size > 1.5 else size * 2e-4)
+    area = sum(f.calc_area() for f in bm.faces)
+    open_len = sum(e.calc_length() for e in bm.edges if e.is_boundary)
+    bm.free()
+    return open_len * size / max(area, 1e-12)
 
 
 def clean_copy(high, name, size):
@@ -808,7 +899,10 @@ def unwrap(obj, margin):
     bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=margin, area_weight=0.0,
                              correct_aspect=True, scale_to_bounds=False)
     try:
-        bpy.ops.uv.pack_islands(rotate=True, margin=margin)
+        try:                                            # concave shapes pack tighter (more texels per face)
+            bpy.ops.uv.pack_islands(rotate=True, margin=margin, shape_method='CONCAVE')
+        except TypeError:
+            bpy.ops.uv.pack_islands(rotate=True, margin=margin)
     except (RuntimeError, TypeError) as e:
         log(f"  (pack islands skipped: {e})")
     bpy.ops.object.mode_set(mode='OBJECT')
@@ -828,6 +922,389 @@ def align_low(low, high, size):
     ratio = (hi_l - lo_l) / np.maximum(hi_h - lo_h, 1e-9)
     if np.any(np.abs(ratio - 1) > 0.05):
         log(f"  WARNING: low poly size differs from the original ({np.round(ratio, 2)}x): check its scale")
+
+
+# ============================================================================ flat method (remesh + planar)
+# Big flat parts (walls, roof sides) are found and made really flat; small relief on them that the
+# simplified mesh could not hold cleanly is pressed into the wall as a whole (it stays in the texture and
+# the normal map); the rest is rebuilt on a coarser grid (Remesh Sharp) and its flat areas are merged
+# (Decimate Planar). Numpy only.
+
+def face_adjacency(T, nv):
+    """For every triangle its 3 edge neighbours (-1 where the edge is open or shared by 3+)."""
+    M = len(T)
+    e = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]).astype(np.int64)
+    key = np.minimum(e[:, 0], e[:, 1]) * nv + np.maximum(e[:, 0], e[:, 1])
+    order = np.argsort(key, kind="stable")
+    ks = key[order]
+    same_next = np.zeros(len(ks), bool)
+    same_next[:-1] = ks[1:] == ks[:-1]
+    same_prev = np.zeros(len(ks), bool)
+    same_prev[1:] = same_next[:-1]
+    ends = np.ones(len(ks), bool)                       # the edge after next is a different one
+    ends[:-2] = ~same_next[1:-1]
+    i = np.nonzero(same_next & ~same_prev & ends)[0]    # edges shared by exactly two triangles
+    a, b = order[i], order[i + 1]
+    nb = np.full(3 * M, -1, np.int64)
+    nb[a] = b % M
+    nb[b] = a % M
+    return nb.reshape(3, M).T
+
+
+def tri_normals(V, T):
+    n = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    ln = np.linalg.norm(n, axis=1)
+    return n / np.maximum(ln, 1e-30)[:, None], 0.5 * ln
+
+
+def flatten_ripple(V, T, nb, angle=20.0, n_iter=20, v_iter=5):
+    """Edge-keeping smoothing: face normals are averaged with neighbours facing a similar way (edges sharper
+    than `angle` stay), then the vertices follow a little. Returns (vertices, smoothed face normals)."""
+    V = V.copy()
+    ok = nb >= 0
+    nbs = np.where(ok, nb, 0)
+    N, A = tri_normals(V, T)
+    s2 = 2 * (np.sin(np.radians(angle) / 2)) ** 2      # 2 * (sigma)^2 with sigma = half the chord at `angle`
+    for _ in range(n_iter):
+        acc = N * (A * 0.5)[:, None]
+        for k in range(3):
+            Nk = N[nbs[:, k]]
+            w = np.exp(-((Nk - N) ** 2).sum(1) / s2) * A[nbs[:, k]] * ok[:, k]
+            acc += Nk * w[:, None]
+        N = acc / np.maximum(np.linalg.norm(acc, axis=1), 1e-30)[:, None]
+    nv = len(V)
+    cnt = np.bincount(T.ravel(), minlength=nv).astype(np.float64)
+    cnt[cnt == 0] = 1
+    for _ in range(v_iter):
+        C = V[T].mean(1)
+        d = np.zeros_like(V)
+        for j in range(3):
+            proj = ((C - V[T[:, j]]) * N).sum(1)[:, None] * N
+            for k in range(3):
+                d[:, k] += np.bincount(T[:, j], proj[:, k], nv)
+        V += d / cnt[:, None]
+    return V, N
+
+
+def main_directions(N, A, join_deg=10.0, min_share=0.003, max_dirs=64, res=24):
+    """The directions most of the surface faces (walls, roof sides): take the densest bin of a cube map of
+    the normals, average the normals around it, repeat. Returns (unit vectors, label per face or -1)."""
+    M = len(N)
+    rows = np.arange(M)
+    label = np.full(M, -1, np.int32)
+    ax = np.argmax(np.abs(N), axis=1)
+    den = np.abs(N[rows, ax])
+    den[den == 0] = 1
+    pos = N[rows, ax] > 0
+    u = ((N[rows, (ax + 1) % 3] / den + 1) / 2 * res).astype(np.int64).clip(0, res - 1)
+    v = ((N[rows, (ax + 2) % 3] / den + 1) / 2 * res).astype(np.int64).clip(0, res - 1)
+    bins = ((ax * 2 + pos) * res + u) * res + v
+    free = np.ones(M, bool)
+    total = A.sum()
+    cosj = np.cos(np.radians(join_deg))
+    dirs = []
+    for _ in range(max_dirs * 4):
+        if len(dirs) >= max_dirs or not free.any():
+            break
+        h = np.bincount(bins[free], A[free], 6 * res * res)
+        b = int(h.argmax())
+        if h[b] < 0.1 * min_share * total:
+            break
+        sel = free & (bins == b)
+        d = (N[sel] * A[sel, None]).sum(0)
+        d /= max(np.linalg.norm(d), 1e-30)
+        for _ in range(3):
+            mem = free & (N @ d >= cosj)
+            if not mem.any():
+                break
+            d = (N[mem] * A[mem, None]).sum(0)
+            d /= max(np.linalg.norm(d), 1e-30)
+        mem = free & (N @ d >= cosj)
+        if A[mem].sum() < min_share * total:
+            free[sel] = False                           # that bin is not a direction; look elsewhere
+            continue
+        label[mem] = len(dirs)
+        dirs.append(d)
+        free[mem] = False
+    return np.array(dirs).reshape(-1, 3), label
+
+
+def find_planes(V, T, A, dirs, label, step, reach, merge, min_area):
+    """Flat layers of each main direction = peaks of the surface area along that direction. A layer closer
+    than `merge` to a bigger one of the same direction does not count (shallow relief on it: glass of flat
+    windows, frame fronts). Returns layer id per face (-1 none), direction index and offset per layer."""
+    C = V[T].mean(1)
+    fplane = np.full(len(T), -1, np.int64)
+    P_dir, P_off = [], []
+    for k, d in enumerate(dirs):
+        idx = np.nonzero(label == k)[0]
+        if not len(idx):
+            continue
+        rho = C[idx] @ d
+        Ak = A[idx]
+        b = ((rho - rho.min()) / step).astype(np.int64)
+        h = np.bincount(b, Ak, b.max() + 3)
+        hs = h.copy()
+        hs[1:] += h[:-1]
+        hs[:-1] += h[1:]
+        left, right = np.r_[0, hs[:-1]], np.r_[hs[1:], 0]
+        pk = np.nonzero((hs >= left) & (hs > right) & (hs >= min_area))[0]
+        if not len(pk):
+            continue
+        w0, w1 = np.bincount(b, Ak * rho, len(h)), h
+        off = np.array([(w0[max(p - 1, 0):p + 2].sum()) / max(w1[max(p - 1, 0):p + 2].sum(), 1e-30) for p in pk])
+        kept = []
+        for i in np.argsort(-hs[pk]):                    # biggest first; close to a bigger one: not a layer
+            if not any(abs(off[j] - off[i]) <= merge for j in kept):
+                kept.append(i)
+        srt = np.argsort(off)                            # nearest peak of each face
+        so = off[srt]
+        pos = np.searchsorted(so, rho).clip(1, len(so) - 1) if len(so) > 1 else np.zeros(len(rho), np.int64)
+        if len(so) > 1:
+            pos = np.where(np.abs(rho - so[pos - 1]) <= np.abs(rho - so[pos]), pos - 1, pos)
+        j = srt[pos]
+        ok = np.abs(rho - off[j]) <= reach
+        ids = np.full(len(pk), -1, np.int64)
+        for i in kept:
+            ids[i] = len(P_dir)
+            P_dir.append(k)
+            P_off.append(off[i])
+        fplane[idx[ok]] = ids[j[ok]]
+    return fplane, np.array(P_dir, np.int64), np.array(P_off, np.float64)
+
+
+def connected_pieces(nf, a, b):
+    """Label per face of the connected piece it is in, given the face pairs (a, b) that belong together."""
+    lab = np.arange(nf)
+    if not len(a):
+        return lab
+    while True:
+        m = np.minimum(lab[a], lab[b])
+        new = lab.copy()
+        np.minimum.at(new, a, m)
+        np.minimum.at(new, b, m)
+        new = new[new]
+        new = new[new]
+        if np.array_equal(new, lab):
+            return lab
+        lab = new
+
+
+def onto_planes(V, T, fplane, Pn, P_dir, P_off, max_move):
+    """Vertices of plane faces go onto their plane (two planes: their crossing line, three: the corner;
+    of two parallel planes the nearer one counts). Vertices that would move more than max_move stay."""
+    nv = len(V)
+    has = fplane >= 0
+    vi = T[has].ravel().astype(np.int64)
+    pi = np.repeat(fplane[has], 3)
+    dist = np.abs((V[vi] * Pn[pi]).sum(1) - P_off[pi])
+    key = vi * (int(P_dir.max()) + 2) + P_dir[pi]
+    order = np.lexsort((dist, key))
+    first = np.r_[True, key[order][1:] != key[order][:-1]]
+    vi, pi = vi[order][first], pi[order][first]
+    n = Pn[pi]
+    res = P_off[pi] - (V[vi] * n).sum(1)
+    Aq = np.zeros((nv, 3, 3))
+    bq = np.zeros((nv, 3))
+    for a in range(3):
+        bq[:, a] = np.bincount(vi, res * n[:, a], nv)
+        for c in range(a, 3):
+            s = np.bincount(vi, n[:, a] * n[:, c], nv)
+            Aq[:, a, c] = s
+            Aq[:, c, a] = s
+    on = np.zeros(nv, bool)
+    on[vi] = True
+    touched = np.nonzero(on)[0]
+    out = V.copy()
+    for s in range(0, len(touched), 400000):            # in pieces: keeps the memory low on big models
+        tt = touched[s:s + 400000]
+        w, U = np.linalg.eigh(Aq[tt])
+        inv = np.where(w > 0.12 * w[:, -1:], 1.0 / np.maximum(w, 1e-12), 0.0)
+        d = np.einsum('nij,nj,nkj,nk->ni', U, inv, U, bq[tt])
+        good = np.linalg.norm(d, axis=1) <= max_move
+        out[tt[good]] += d[good]
+    return out, on
+
+
+def press_flat(V, T, nb, N, A, dirs, label, cell, relief):
+    """Make the big flat parts flat and press shallow relief into them.
+    Vertices of flat patches go onto their plane. Everything else forms connected details (a window with
+    its frame, a sill, a cornice, a chimney ...). A detail that sits in one plane and stays within
+    2 x relief of it is pressed into the plane as a whole (fully up to `relief`, fading out above, so
+    nothing is torn) - a shallow window becomes flat wall and stays in the texture and normal map. Any
+    other detail (deeper, or between two planes like a ridge or an eave) is left exactly as it is.
+    Curved parts (a spire, a round tower) have no flat patches and stay as they are.
+    Returns (vertices, text for the log)."""
+    nf = len(T)
+    fplane, P_dir, P_off = find_planes(V, T, A, dirs, label, step=cell / 4, reach=0.5 * cell,
+                                       merge=relief, min_area=40 * cell * cell)
+    if not len(P_off):
+        return V, "no big flat parts found"
+    Pn = dirs[P_dir]
+    a = np.repeat(np.arange(nf), 3)
+    b = nb.ravel()
+    ok = b >= 0
+    a, b = a[ok], b[ok]
+    same = (fplane[a] >= 0) & (fplane[a] == fplane[b])
+    lab = connected_pieces(nf, a[same], b[same])
+    del a, b, same
+    # a patch counts if it is big enough (a chimney side in line with a wall is not the wall) and really
+    # flat and facing the plane's way (a strip of a curved or leaning surface is not: it would become a step)
+    area = np.maximum(np.bincount(lab, A, nf), 1e-30)
+    nsum = np.stack([np.bincount(lab, A * N[:, k], nf) for k in range(3)], 1)
+    nmean = nsum / np.maximum(np.linalg.norm(nsum, axis=1), 1e-30)[:, None]
+    bend = np.bincount(lab, A * (1 - (N * nmean[lab]).sum(1)), nf) / area       # ~ angle^2 / 2
+    lean = (nmean[lab] * Pn[np.maximum(fplane, 0)]).sum(1)
+    good = ((fplane >= 0) & (area[lab] >= 12 * cell * cell) & (bend[lab] <= 1 - math.cos(math.radians(5)))
+            & (lean >= math.cos(math.radians(3))))
+    fplane[~good] = -1
+    if not good.any():
+        return V, "no big flat parts found"
+    out, on = onto_planes(V, T, fplane, Pn, P_dir, P_off, 2 * cell)
+    # details: connected pieces of everything that is not on a plane. A detail that sits in one plane (most
+    # of its outline borders that plane) and stays within 2 x relief of it is relief of that plane
+    has = fplane >= 0
+    free = ~has
+    a = np.repeat(np.arange(nf), 3)
+    b = nb.ravel()
+    ok = b >= 0
+    a, b = a[ok], b[ok]
+    ff = free[a] & free[b]
+    lab = connected_pieces(nf, a[ff], b[ff])
+    bd = free[a] & has[b]
+    note = f"{len(np.unique(fplane[has]))} flat planes hold {A[has].sum() / A.sum() * 100:.0f} % of the surface"
+    if not bd.any():
+        return out, note
+    NP = len(P_off)
+    key = lab[a[bd]] * NP + fplane[b[bd]]
+    uk, cnt = np.unique(key, return_counts=True)
+    reg, pl = uk // NP, uk % NP
+    total = np.bincount(reg, cnt, nf)
+    order = np.lexsort((cnt, reg))                      # per detail the plane with most of its outline (last)
+    last = np.r_[reg[order][1:] != reg[order][:-1], True]
+    r_top, p_top, c_top = reg[order][last], pl[order][last], cnt[order][last]
+    plane_of = np.full(nf, -1, np.int64)
+    sits = c_top >= 0.6 * total[r_top]
+    plane_of[r_top[sits]] = p_top[sits]
+    fr = np.nonzero(free & (plane_of[lab] >= 0))[0]
+    p = plane_of[lab[fr]]
+    d = np.abs((V[T[fr]] * Pn[p][:, None, :]).sum(2) - P_off[p][:, None]).max(1)
+    dmax = np.zeros(nf)
+    np.maximum.at(dmax, lab[fr], d)
+    shallow = (plane_of >= 0) & (dmax <= 2 * relief)
+    fr = fr[shallow[lab[fr]]]
+    n_all, n_flat = len(np.unique(lab[free])), len(np.unique(lab[fr]))
+    vi = T[fr].ravel()
+    pv = np.repeat(plane_of[lab[fr]], 3)
+    m = ~on[vi]
+    vi, pv = vi[m], pv[m]
+    d = (V[vi] * Pn[pv]).sum(1) - P_off[pv]
+    x = np.clip((np.abs(d) - relief) / relief, 0.0, 1.0)
+    keep = np.maximum(0.03, x * x * (3 - 2 * x))        # 0.03: a trace of the relief stays, so nothing folds
+    out[vi] = V[vi] - (d * (1 - keep))[:, None] * Pn[pv]
+    return out, (f"{note}; {n_flat:,} of {n_all:,} small details pressed flat "
+                 f"({A[fr].sum() / A.sum() * 100:.1f} % of the surface)")
+
+
+def wall_yaw(dirs, label, A):
+    """Turn about the up axis (Z) that lines the biggest wall direction up with the remesh grid."""
+    best, ang = 0.0, 0.0
+    for k, d in enumerate(dirs):
+        area = float(A[label == k].sum())
+        if abs(d[2]) < 0.2 and area > best:
+            best, ang = area, math.atan2(d[1], d[0])
+    return ang % (math.pi / 2)
+
+
+def vox_press_lowpoly(low, high, size, cells, args):
+    """The repaired mesh `low` -> Voxel remesh at one grid cell (low-pass: tile relief and bumps averaged away)
+    -> doors / garage doors / windows the repair lost rebuilt as solid panels (--openings) -> walls made flat,
+    shallow relief pressed in -> Remesh Sharp on the grid -> tidy -> Planar -> tidy. The pipeline that won the
+    2026-11-17 comparison (remesh_compare.py, which holds the code; it must be in the same folder)."""
+    from types import SimpleNamespace
+    sys.modules.setdefault("blender_lowpoly", sys.modules[__name__])   # remesh_compare uses THIS module as bl
+    here = os.path.dirname(os.path.abspath(__file__))     # blender -P does not put the script's folder on sys.path
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import remesh_compare as rc
+    cell = size / cells
+    fargs = SimpleNamespace(relief=args.relief, planar=args.planar, tidy=args.tidy,
+                            min_faces=args.min_faces, max_faces=args.max_faces)
+    t = time.time()
+    rc.voxel(low, args.vox * cell)
+    log(f"voxel remesh at {args.vox:g} cell: {len(low.data.polygons):,} faces ({time.time() - t:.0f}s)")
+    protect = None
+    if args.openings != "off":
+        Vh, Th = mesh_arrays(high)
+        protect, _ = rc.close_openings(low, Vh, Th, size, cell, args)
+        del Vh, Th
+    return rc.press_grid(low, size, cells, args, fargs, protect=protect)
+
+
+def flat_lowpoly(low, size, cells, args):
+    """The repaired mesh `low` (closed, triangles) -> flat walls, coarse grid, flat areas merged."""
+    cell = size / cells
+    me = low.data
+    V, T = mesh_arrays(low)
+    t = time.time()
+    nb = face_adjacency(T, len(V))
+    Vf, N = flatten_ripple(V, T, nb)
+    A = tri_normals(Vf, T)[1]
+    dirs, label = main_directions(N, A)
+    yaw = wall_yaw(dirs, label, A) if len(dirs) else 0.0
+    if args.relief > 0 and len(dirs):
+        Vf, note = press_flat(Vf, T, nb, N, A, dirs, label, cell, args.relief * cell)
+        log(f"flat parts: {note} ({time.time() - t:.0f}s; --relief 0: keep all relief)")
+    del nb, N, A, label
+    me.vertices.foreach_set("co", Vf.astype(np.float32).ravel())
+    me.update()
+    R = Matrix.Rotation(-yaw, 4, 'Z')
+    me.transform(R)
+    depth = max(4, math.ceil(math.log2(cells / 0.99)))
+    mod = low.modifiers.new("grid", 'REMESH')
+    mod.mode = 'SHARP'
+    mod.octree_depth = depth
+    mod.scale = cells / 2 ** depth
+    mod.sharpness = 1.0
+    mod.use_remove_disconnected = True
+    mod.threshold = 0.01
+    try:
+        mod.use_smooth_shade = False
+    except AttributeError:
+        pass
+    apply_modifiers(low)
+    n_grid = len(low.data.polygons)
+    bm = bmesh.new()
+    bm.from_mesh(low.data)
+    if args.planar > 0:
+        bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(args.planar), use_dissolve_boundaries=False,
+                                 verts=bm.verts, edges=bm.edges, delimit={'NORMAL', 'MATERIAL'})
+    bmesh.ops.triangulate(bm, faces=bm.faces, quad_method='BEAUTY', ngon_method='BEAUTY')
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=0.02 * cell)       # needle triangles
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+    bm.to_mesh(low.data)
+    bm.free()
+    low.data.transform(R.inverted())
+    low.data.update()
+    log(f"remesh on a {cells:.0f}-cell grid (cell {cell / size * 100:.2f} % of size, turned {math.degrees(yaw):.0f} deg "
+        f"to the walls): {n_grid:,} quads -> flat areas merged ({args.planar:g} deg): {len(low.data.polygons):,} tris")
+    return cell
+
+
+def tidy(low, cell, args):
+    """Last pass: remove what does not change the shape (jagged outlines, slivers) - a collapse that may
+    move the surface by only a fraction of a grid cell, so flat walls stay flat."""
+    if args.tidy <= 0:
+        return
+    before = len(low.data.polygons)
+    meter = ErrorMeter(low)
+    ratio, _, mod = collapse_search(low, meter, args.tidy * cell, args)
+    if ratio < 1.0:
+        mod.ratio = ratio
+        apply_modifiers(low)
+    else:
+        low.modifiers.clear()
+    log(f"tidied (within {args.tidy:g} of a cell): {before:,} -> {len(low.data.polygons):,} tris")
 
 
 # ============================================================================ baking
@@ -1035,7 +1512,7 @@ def texels(tri_uv, size):
     return xs.ravel()[inside], ys.ravel()[inside], W[inside].clip(0, 1)
 
 
-def surface_gaps(low, source, tex, near_limit, extrusion, deep_limit, window_size):
+def surface_gaps(low, source, tex, near_limit, extrusion, deep_limit, window_size, far_limit=np.inf):
     """Texels of the low poly that cover a real gap of the original (a hole, a crack, the open bottom,
     a flap the repair removed): pixel coords and 3D points. A texel counts when the original surface is
     more than near_limit away AND the bake ray (from extrusion outside, straight in) finds no original
@@ -1066,7 +1543,11 @@ def surface_gaps(low, source, tex, near_limit, extrusion, deep_limit, window_siz
         return None
     x, y, P, N = np.concatenate(xs), np.concatenate(ys), np.concatenate(pts), np.concatenate(nrm)
     wl = np.concatenate(wl)
-    far = source.distances(P) > near_limit
+    dist = source.distances(P)
+    # a gap is a crack / seam / open edge: the original's surface is right beside it. Texels further than
+    # far_limit from any original surface lie inside a real opening (a window pressed flat or closed, with
+    # no glass in the original): "nearest surface" there is the white reveal, the bake (dark inside) is right
+    far = (dist > near_limit) & (dist <= far_limit)
     x, y, P, N, wl = x[far], y[far], P[far], N[far], wl[far]
     cast = source.tree.ray_cast
     deep = np.ones(len(P), bool)
@@ -1126,6 +1607,138 @@ def paint_gaps(img, kind, gaps, source):
     return True
 
 
+def texel_table(low, tex):
+    """Every texel the low poly's UVs cover (plus ~2 px around each triangle): x, y, 3D point, face normal,
+    triangle index (float32 points; texels on a shared edge appear once per triangle)."""
+    me = low.data
+    V = np.empty(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get("co", V)
+    V = V.reshape(-1, 3).astype(np.float64)
+    T, UV, _ = tri_uvs(low)
+    corners = V[T]
+    fn = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    fn /= np.maximum(np.linalg.norm(fn, axis=1), 1e-20)[:, None]
+    xs, ys, ps, ti = [], [], [], []
+    for i in range(len(T)):
+        x, y, W = texels(UV[i], tex)
+        if len(x):
+            xs.append(x)
+            ys.append(y)
+            ps.append((W @ corners[i]).astype(np.float32))
+            ti.append(np.full(len(x), i, np.int32))
+    tri = np.concatenate(ti)
+    return dict(x=np.concatenate(xs).astype(np.int32), y=np.concatenate(ys).astype(np.int32),
+                P=np.concatenate(ps), tri=tri, fn=fn.astype(np.float32), corners=corners)
+
+
+def bad_texels(table, source, size, extrusion, deep_limit, far_limit, window_size, tex):
+    """Texels the bake could not get right, judged with the bake's own ray (from `extrusion` in front of the
+    low poly straight in, against the original):
+      - the ray meets the original edge-on (less than ~15 deg): the colour is a smear of a side surface
+      - no original surface within deep_limit, but the original is right beside the texel (a crack, seam or
+        open edge of the generated model): the bake sees through it
+    Kept as baked: misses inside real openings (far from any original surface) and in flat walls - that is
+    the dark look through a window. Checked on every n-th texel (n = tex / 1024), spread to its block.
+    Returns a bool per table row."""
+    step = max(1, tex // 1024)
+    x, y, P, tri, fn = table["x"], table["y"], table["P"], table["tri"], table["fn"]
+    smp = np.nonzero((x % step == 0) & (y % step == 0))[0]
+    wall = flat_walls(table["corners"], fn.astype(np.float64), window_size)
+    cast = source.tree.ray_cast
+    bad_s = np.zeros(len(smp), bool)
+    miss = np.zeros(len(smp), bool)
+    for k, i in enumerate(smp.tolist()):
+        n = fn[tri[i]]
+        p = P[i]
+        o = (float(p[0] + n[0] * extrusion), float(p[1] + n[1] * extrusion), float(p[2] + n[2] * extrusion))
+        hit = cast(o, (-float(n[0]), -float(n[1]), -float(n[2])), extrusion + deep_limit)
+        if hit[0] is None:
+            miss[k] = True
+        elif abs(hit[1].dot(n.tolist())) < 0.25:
+            bad_s[k] = True
+    mi = np.nonzero(miss)[0]
+    if len(mi):
+        d = source.distances(P[smp[mi]].astype(np.float64))
+        bad_s[mi] = (d <= far_limit) & ~wall[tri[smp[mi]]]
+    blocks = np.zeros((tex // step + 1, tex // step + 1), bool)
+    blocks[y[smp[bad_s]] // step, x[smp[bad_s]] // step] = True
+    return blocks[y // step, x // step]
+
+
+def fill_from_neighbours(px, table, bad, size, k=12):
+    """Bad texels get the colour of the good texels around them ON THE LOW POLY'S SURFACE (3D neighbours on
+    faces turned the same way, inverse-distance weighted) - not of the original's nearest surface (that was
+    the white window reveal). Returns how many texels were filled."""
+    from mathutils.kdtree import KDTree
+    good = np.nonzero(~bad)[0]
+    if not len(good) or not bad.any():
+        return 0
+    good = good[::max(1, len(good) // 1500000)]
+    kd = KDTree(len(good))
+    P, x, y, tri, fn = table["P"], table["x"], table["y"], table["tri"], table["fn"]
+    for j, i in enumerate(good.tolist()):
+        kd.insert(P[i].tolist(), j)
+    kd.balance()
+    radius = 0.05 * size
+    gcol = px[y[good], x[good], :3]
+    gn = fn[tri[good]]
+    filled = 0
+    for i in np.nonzero(bad)[0].tolist():
+        n = fn[tri[i]]
+        hits = kd.find_n(P[i].tolist(), k)
+        w = c = 0.0
+        for _, j, d in hits:
+            if d > radius or float(gn[j] @ n) < 0.7:
+                continue
+            wt = 1.0 / (d + 1e-4 * size)
+            w += wt
+            c = c + wt * gcol[j]
+        if w > 0:
+            px[y[i], x[i], :3] = c / w
+            filled += 1
+    return filled
+
+
+def fill_background(px, table):
+    """Fill the texture between the UV islands with the colours of the nearest islands (push-pull): smaller
+    mip levels (what Unreal shows at a distance) then do not pull black into the edges of every face."""
+    H, W = px.shape[:2]
+    m = np.zeros((H, W), bool)
+    m[table["y"], table["x"]] = True
+    m &= px[..., :3].sum(2) > 0                          # never baked = nothing to spread from
+    img = px[..., :3]
+    cols, ws = [img * m[..., None]], [m.astype(np.float32)]
+    while min(cols[-1].shape[:2]) > 1:
+        c, w = cols[-1], ws[-1]
+        h2, w2 = c.shape[0] // 2, c.shape[1] // 2
+        cols.append(c[:h2 * 2, :w2 * 2].reshape(h2, 2, w2, 2, 3).sum((1, 3)))
+        ws.append(w[:h2 * 2, :w2 * 2].reshape(h2, 2, w2, 2).sum((1, 3)))
+    filled = cols[-1] / np.maximum(ws[-1], 1e-8)[..., None]
+    for lv in range(len(cols) - 2, -1, -1):
+        up = np.repeat(np.repeat(filled, 2, 0), 2, 1)
+        up = np.pad(up, ((0, cols[lv].shape[0] - up.shape[0]), (0, cols[lv].shape[1] - up.shape[1]), (0, 0)), mode="edge")
+        avg = cols[lv] / np.maximum(ws[lv], 1e-8)[..., None]
+        filled = np.where((ws[lv] > 0)[..., None], avg, up)
+    px[..., :3] = np.where(m[..., None], img, filled)
+    px[..., 3] = 1.0
+
+
+def repair_texture(img, kind, table, bad, size):
+    W = img.size[0]
+    px = np.empty(len(img.pixels), np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(W, W, 4)
+    n = 0
+    if kind == "normal":
+        px[table["y"][bad], table["x"][bad], :3] = (0.5, 0.5, 1.0)
+    else:
+        n = fill_from_neighbours(px, table, bad, size)
+    fill_background(px, table)
+    img.pixels.foreach_set(px.ravel())
+    img.update()
+    return n
+
+
 def bake_all(high, low, name, args, size, extrusion, tol):
     tex = args.tex or min(8192, max(2048, biggest_texture(high)))
     margin = max(4, tex // 256)
@@ -1138,11 +1751,11 @@ def bake_all(high, low, name, args, size, extrusion, tol):
     bsdf.inputs["Roughness"].default_value = 0.8
     t = time.time()
     source = SurfaceColour(high)
-    gaps = surface_gaps(low, source, tex, 0.5 * tol, extrusion, max(4 * tol, 0.015 * size),
-                        max(3 * tol, 0.015 * size))
-    if gaps is not None:
-        log(f"  texels over gaps of the original: {int((~gaps[4]).sum()):,} get the colour of the nearest "
-            f"surface, {int(gaps[4].sum()):,} in wall openings (windows) keep their look ({time.time() - t:.0f}s)")
+    table = texel_table(low, tex)
+    bad = bad_texels(table, source, size, extrusion, max(4 * tol, 0.015 * size), max(extrusion, 2 * tol),
+                     max(3 * tol, 0.015 * size), tex)
+    log(f"  texels the bake cannot get right (edge-on hits, cracks of the original): {bad.mean() * 100:.1f} % "
+        f"of the used texels - they get the colour of the faces around them ({time.time() - t:.0f}s)")
     low.data.polygons.foreach_set("material_index", np.zeros(len(low.data.polygons), np.int32))
     low.data.materials.clear()
     low.data.materials.append(mat)
@@ -1163,10 +1776,10 @@ def bake_all(high, low, name, args, size, extrusion, tol):
             bake_one(kind, high, low, nodes[kind], extrusion, margin)
         finally:
             restore(saved)
-        if gaps is not None and paint_gaps(nodes[kind].image, kind, gaps, source):
-            nodes[kind].image.pack()
-        log(f"  {kind}: {time.time() - t:.0f}s")
-    del source, gaps
+        n = repair_texture(nodes[kind].image, kind, table, bad, size)
+        nodes[kind].image.pack()
+        log(f"  {kind}: {time.time() - t:.0f}s" + (f" ({n:,} texels filled from their neighbours)" if n else ""))
+    del source, table, bad
     links = nt.links
     if "color" in nodes:
         links.new(nodes["color"].outputs["Color"], bsdf.inputs["Base Color"])
@@ -1177,6 +1790,111 @@ def bake_all(high, low, name, args, size, extrusion, tol):
         links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
     if "roughness" in nodes:
         links.new(nodes["roughness"].outputs["Color"], bsdf.inputs["Roughness"])
+
+
+def one_sided_emission(obj):
+    """Each material shows its base colour as flat emission, and back faces are see-through - what Unreal shows
+    with one-sided materials, without light. Returns what restore() needs."""
+    saved = color_as_emission(obj)
+    for nt, out, old, em in saved:
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        clear = nt.nodes.new("ShaderNodeBsdfTransparent")
+        mix = nt.nodes.new("ShaderNodeMixShader")
+        nt.links.new(geo.outputs["Backfacing"], mix.inputs[0])
+        nt.links.new(em.outputs["Emission"], mix.inputs[1])
+        nt.links.new(clear.outputs[0], mix.inputs[2])
+        nt.links.new(mix.outputs[0], out.inputs["Surface"])
+        em["_extra"] = [geo.name, clear.name, mix.name]
+    return saved
+
+
+def look_check(high, low, size, n_views=8, res=160, elev=25.0):
+    """How alike the low poly LOOKS to the original from outside: both rendered from n_views directions around
+    the building (elev degrees up), one-sided like Unreal, flat colour without light, then compared pixel by
+    pixel. holes = share of the original's pixels where one sees through the low poly (gaps, wrong-way faces);
+    outline = 1 - overlap of the two silhouettes; colour = mean colour difference where both are seen (0-1).
+    score = holes + outline + colour (lower is better). Returns a dict."""
+    import tempfile
+    sc = bpy.context.scene
+    keep = dict(engine=sc.render.engine, x=sc.render.resolution_x, y=sc.render.resolution_y,
+                pct=sc.render.resolution_percentage, film=sc.render.film_transparent, cam=sc.camera,
+                path=sc.render.filepath, fmt=sc.render.image_settings.file_format,
+                mode=sc.render.image_settings.color_mode, view=sc.view_settings.view_transform)
+    samples = sc.cycles.samples
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples = 4
+    sc.cycles.use_denoising = False
+    sc.render.resolution_x = sc.render.resolution_y = res
+    sc.render.resolution_percentage = 100
+    sc.render.film_transparent = True
+    sc.render.image_settings.file_format = 'PNG'
+    sc.render.image_settings.color_mode = 'RGBA'
+    sc.view_settings.view_transform = 'Standard'
+    V, _ = mesh_arrays(high)
+    lo, hi = V.min(0), V.max(0)
+    c = Vector(((lo + hi) / 2).tolist())
+    r = float(np.linalg.norm(hi - lo)) / 2
+    cam_data = bpy.data.cameras.new("_look_cam")
+    cam_data.angle = math.radians(35)
+    cam = bpy.data.objects.new("_look_cam", cam_data)
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    dist = r / math.sin(math.radians(35) / 2) * 1.05
+    saved = color_as_emission(high) + one_sided_emission(low)    # the original as meant (two-sided)
+    others = [o for o in sc.objects if o.type == 'MESH' and o not in (high, low)]
+    hidden_before = {o.name: o.hide_render for o in sc.objects}
+    for o in others:
+        o.hide_render = True
+    tmp = tempfile.mkdtemp(prefix="look_")
+    shots = {}
+    try:
+        for k in range(n_views):
+            az = math.radians(360.0 * k / n_views + 22.5)
+            e = math.radians(elev)
+            cam.location = c + Vector((math.sin(az) * math.cos(e), math.cos(az) * math.cos(e), math.sin(e))) * dist
+            cam.rotation_euler = (c - cam.location).to_track_quat('-Z', 'Y').to_euler()
+            for tag, obj in (("high", high), ("low", low)):
+                high.hide_render = obj is not high
+                low.hide_render = obj is not low
+                sc.render.filepath = os.path.join(tmp, f"{tag}_{k}.png")
+                bpy.ops.render.render(write_still=True)
+                img = bpy.data.images.load(sc.render.filepath)
+                px = np.empty(res * res * 4, np.float32)
+                img.pixels.foreach_get(px)
+                bpy.data.images.remove(img)
+                shots[(tag, k)] = px.reshape(res, res, 4)
+    finally:
+        for nt, out, old, em in saved:
+            for nm in em.get("_extra", []):
+                if nm in nt.nodes:
+                    nt.nodes.remove(nt.nodes[nm])
+        restore(saved)
+        for o in sc.objects:
+            if o.name in hidden_before:
+                o.hide_render = hidden_before[o.name]
+        bpy.data.objects.remove(cam)
+        bpy.data.cameras.remove(cam_data)
+        sc.render.engine, sc.render.resolution_x, sc.render.resolution_y = keep["engine"], keep["x"], keep["y"]
+        sc.render.resolution_percentage, sc.render.film_transparent = keep["pct"], keep["film"]
+        sc.camera, sc.render.filepath = keep["cam"], keep["path"]
+        sc.render.image_settings.file_format = keep["fmt"]
+        sc.render.image_settings.color_mode = keep["mode"]
+        sc.view_settings.view_transform = keep["view"]
+        sc.cycles.samples = samples
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+    holes, outline, colour = [], [], []
+    for k in range(n_views):
+        a, b = shots[("high", k)], shots[("low", k)]
+        A, B = a[..., 3] > 0.5, b[..., 3] > 0.5
+        both = A & B
+        holes.append(float((A & ~B).sum() / max(A.sum(), 1)))
+        outline.append(float(1 - both.sum() / max((A | B).sum(), 1)))
+        colour.append(float(np.abs(a[..., :3] - b[..., :3])[both].mean()) if both.any() else 1.0)
+    res_ = dict(holes=round(float(np.mean(holes)), 4), outline=round(float(np.mean(outline)), 4),
+                colour=round(float(np.mean(colour)), 4))
+    res_["score"] = round(res_["holes"] + res_["outline"] + res_["colour"], 4)
+    return res_
 
 
 def export_glb(obj, path):
@@ -1205,8 +1923,27 @@ def process(path, args):
     unit = (lambda d: f"{d * 100:.1f} cm") if metres else (lambda d: f"{d / size * 100:.2f} % of size")
     log(f"{name}: {len(T):,} tris, size {size:.3g}{' m' if metres else ''}, allowed error {unit(tol)}, bake on {device}")
 
+    if args.method == "auto" and not args.low:
+        args = argparse.Namespace(**vars(args))       # this building only
+        op = openness(high, size)
+        args.method = "merge" if op <= args.open_max else "vox_press"
+        args.no_repair = args.method == "merge"
+        log(f"generated surface: {op:.1f} open edge (length x size / area after welding; merge up to "
+            f"{args.open_max:g}) -> {args.method}" + ("" if args.method == "merge" else
+            " - NOTE: the generator left this surface badly open; making it again (other seed) may be better"))
+    if args.planar is None:
+        args.planar = 8.0 if args.method in ("flat", "vox_press") else 0.0
+    if args.method == "merge" and not args.error_cm and metres:
+        tol = 0.03                                    # merge: 3 cm (raised to 3x the ripple below)
     prepare_high(high, size, args.smooth_angle)
     repaired = not args.low and not args.no_repair
+    flat = repaired and args.method in ("flat", "vox_press")       # both work on a grid of --detail cells
+    cells = 0.0
+    if flat:
+        want = size / (args.detail_cm / 100) if args.detail_cm else args.detail
+        cells = min(600.0, max(40.0, want))
+        if cells != want:
+            log(f"--detail: {want:.0f} cells asked, using {cells:.0f} (allowed: 40 - 600)")
     if not args.low:
         noise = surface_noise(*mesh_arrays(high))
         if not args.strict and 3 * noise > tol:
@@ -1215,7 +1952,10 @@ def process(path, args):
             tol = 3 * noise
     if repaired:
         t = time.time()
-        low, cell, depth = remesh_repair(high, name, size, tol, args.repair_depth)
+        depth = args.repair_depth                       # flat: cells about half the grid's are enough
+        if flat and not depth:
+            depth = int(min(10, max(8, math.ceil(math.log2(2.0 * cells / 0.9)))))
+        low, cell, depth = remesh_repair(high, name, size, tol, depth)
         log(f"rebuilt as a closed surface (Remesh Sharp, depth {depth}, cells {unit(cell)}): "
             f"{len(low.data.polygons):,} tris, gaps closed ({time.time() - t:.0f}s; --no-repair: keep original)")
         meter = ErrorMeter(low)                         # reduce relative to the clean shape
@@ -1239,7 +1979,15 @@ def process(path, args):
             if closed or left:
                 log(f"holes in the surface (from the generator): {closed:,} closed, {left:,} left open "
                     f"({time.time() - t:.0f}s; --keep-holes: don't close)")
-        e = reduce_by_shape(low, meter, tol, args)
+        if flat and args.method == "vox_press":
+            grid = vox_press_lowpoly(low, high, size, cells, args)
+            e = meter.measure(*mesh_arrays(low))        # against the rebuilt (not flattened) surface
+        elif flat:
+            grid = flat_lowpoly(low, size, cells, args)
+            tidy(low, grid, args)
+            e = meter.measure(*mesh_arrays(low))        # against the rebuilt (not flattened) surface
+        else:
+            e = reduce_by_shape(low, meter, tol, args)
         finish_low(low, size)
         if not args.keep_holes:
             fill_holes(low, size)                       # what reducing opened (removed folded bits)
@@ -1262,11 +2010,24 @@ def process(path, args):
         unwrap(low, margin=0.003)
         log(f"new UVs: {time.time() - t:.0f}s")
     extrusion = min(max(2.0 * e[1], 0.002 * size), 0.05 * size)
+    if flat:                                            # pressed relief: the bake must start in front of it
+        reach = max(args.relief, args.vox if args.method == "vox_press" else 0.0) * size / cells
+        extrusion = min(max(1.2 * reach, 0.003 * size), 0.05 * size)
+        tol = max(tol, 0.6 * reach)                     # what counts as a gap of the original (not: a pressed window)
     del meter                                           # free its search trees before baking
     gc.collect()
     bake_all(high, low, name, args, size, extrusion, tol)
 
     export_glb(low, out)
+    if not args.no_look_check:
+        t = time.time()
+        chk = look_check(high, low, size)
+        chk.update(method=args.method, tris=tris)
+        with open(os.path.join(out_dir, name + "_check.json"), "w") as f:
+            json.dump(chk, f, indent=1)
+        log(f"look check ({time.time() - t:.0f}s, lower is better): see-through {chk['holes'] * 100:.1f} %, "
+            f"outline {chk['outline'] * 100:.1f} %, colour {chk['colour'] * 100:.1f} % -> {chk['score']:.3f}"
+            + ("  NOTE: looks off - check this building" if chk["score"] > 0.06 else ""))
     if args.blend:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, name + ".blend"), copy=True)
     log(f"saved {out} ({time.time() - t0:.0f}s)")

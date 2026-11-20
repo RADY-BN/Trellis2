@@ -68,24 +68,85 @@ def clear_cuda_error():
             continue
 
 
+def fill_holes_cpu(V, F, max_perimeter):
+    """CuMesh's fill_holes on the CPU (numpy): every closed boundary loop whose length is at most max_perimeter
+    gets a fan of triangles around its centre, wound like the faces around it. V (n, 3) float, F (m, 3) int.
+    Returns (V, F, holes filled, holes left). Used when the raw mesh is too big for the GPU."""
+    import numpy as np
+    n = len(V)
+    F = np.asarray(F, np.int64)
+    E = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])            # directed half-edges a -> b
+    kd = E[:, 0] * n + E[:, 1]
+    kr = E[:, 1] * n + E[:, 0]
+    srt = np.sort(kd)
+    pos = np.minimum(np.searchsorted(srt, kr), len(srt) - 1)
+    B = E[srt[pos] != kr]                                                      # no twin: on a hole's rim
+    del E, kd, kr, srt, pos
+    if not len(B):
+        return V, F, 0, 0
+    order = np.argsort(B[:, 0], kind="stable")
+    ss = B[order, 0]
+    j = np.minimum(np.searchsorted(ss, B[:, 1]), len(ss) - 1)
+    nxt = np.where(ss[j] == B[:, 1], order[j], -1)                            # the rim edge that follows
+    lab = np.arange(len(B))
+    ptr = nxt.copy()
+    for _ in range(int(np.ceil(np.log2(len(B) + 1))) + 1):                    # pointer doubling: loop label =
+        ok = ptr >= 0                                                         # smallest edge index in the loop
+        lab[ok] = np.minimum(lab[ok], lab[ptr[ok]])
+        ptr[ok] = ptr[ptr[ok]]
+    closed = ptr >= 0                                                         # chains end at -1, loops never do
+    Vf = np.asarray(V, np.float64)
+    elen = np.linalg.norm(Vf[B[:, 1]] - Vf[B[:, 0]], axis=1)
+    _, inv, cnt = np.unique(lab, return_inverse=True, return_counts=True)
+    per = np.bincount(inv, elen)
+    shut = np.bincount(inv, closed.astype(np.int64)) == cnt
+    ok_loop = shut & (cnt >= 3) & (per <= max_perimeter)
+    use = ok_loop[inv]
+    k = int(ok_loop.sum())
+    if not k:
+        return V, F, 0, int((shut & (cnt >= 3)).sum())
+    cen = np.zeros((len(cnt), 3))
+    np.add.at(cen, inv[use], Vf[B[use, 0]])
+    cen = cen[ok_loop] / cnt[ok_loop][:, None]
+    new_id = np.full(len(cnt), -1, np.int64)
+    new_id[ok_loop] = n + np.arange(k)
+    fan = np.stack([B[use, 1], B[use, 0], new_id[inv[use]]], 1)                # contains the twin b -> a
+    V2 = np.concatenate([Vf, cen]).astype(np.asarray(V).dtype)
+    return V2, np.concatenate([F, fan]), k, int((shut & (cnt >= 3) & ~ok_loop).sum())
+
+
 def patch_fill_holes():
-    """TRELLIS fills small holes in the raw decoded mesh (often >12M triangles) with CuMesh, which can
-    need more GPU memory than generating did. Skip it when it does not fit: the export phase works on
-    a smaller mesh and closes holes there."""
+    """TRELLIS fills small holes in the raw decoded mesh (often >12M triangles) with CuMesh, which can need more
+    GPU memory than generating did. It must not be skipped: the raw mesh is reduced next, and reducing a mesh
+    with open holes makes them bigger than the export's own hole filling can close (Abtsbrede 43, 2026-11-20:
+    skipped at 19.5M triangles -> 60,875 open loops, a torn roof). On out-of-memory: free PyTorch's cached
+    blocks (CuMesh can't use them) and try again; if it still does not fit, fill the same holes on the CPU."""
     from trellis2.representations.mesh import base
     if getattr(base.Mesh.fill_holes, "_safe", False):
         return
     original = base.Mesh.fill_holes
 
     def fill_holes(self, *args, **kwargs):
-        try:
-            return original(self, *args, **kwargs)
-        except Exception as e:
-            if not is_oom(e):
-                raise
-        clear_cuda_error()
-        free_gpu()
-        print(f"     skipped hole filling on the raw mesh ({self.faces.shape[0]:,} triangles, not enough GPU memory)")
+        max_per = kwargs.get("max_hole_perimeter", args[0] if args else 3e-2)
+        for attempt in (1, 2):
+            try:
+                return original(self, *args, **kwargs)
+            except Exception as e:
+                if not is_oom(e):
+                    raise
+            clear_cuda_error()
+            free_gpu()
+            if attempt == 1:
+                torch.cuda.synchronize()
+                print(f"     hole filling on the raw mesh ({self.faces.shape[0]:,} triangles): out of GPU memory, "
+                      f"freed the cache, trying again")
+        t = time.time()
+        dev = self.vertices.device
+        V, F, k, left = fill_holes_cpu(self.vertices.cpu().numpy(), self.faces.cpu().numpy(), float(max_per))
+        self.vertices = torch.from_numpy(V).to(dev)
+        self.faces = torch.from_numpy(F).to(self.faces.dtype).to(dev)
+        print(f"     hole filling on the raw mesh done on the CPU (GPU too small): {k:,} holes closed, "
+              f"{left:,} bigger ones left for the export ({time.time() - t:.0f}s)")
 
     fill_holes._safe = True
     base.Mesh.fill_holes = fill_holes

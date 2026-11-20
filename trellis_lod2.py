@@ -42,6 +42,9 @@ Other options:
     -q high            preset from trellis2_batch.py: draft (512) / game / high (default) / ultra
     --headroom 0.2     room above the LoD2 roof in the grid (share of its height) so a taller spire fits
     --fit icp          after generating: small fit (scale, turn about up, shift) onto the LoD2, worst 20 % ignored
+    --fit-axes         then also length, width and height each with its own scale (0.85-1.18): TRELLIS guesses the
+                       depth from one photo, so the proportions are a few percent off. Only with a guide that has
+                       the building's real shape (e.g. a cut-out of the NRW 3D-Mesh), not with a cut-off LoD2.
     --overwrite        redo results that exist (else skipped: a stopped job goes on where it was)
     --export-only      only export the meshes kept in <out>/_meshes (after a failed export)
     --restarts 3       after a CUDA driver error / GPU reset ("device not ready", "illegal memory access" ...)
@@ -52,6 +55,13 @@ Other options:
 GPU memory: the script uses PyTorch's plain allocator instead of "expandable_segments" (which TRELLIS.2 and
 trellis2_batch.py turn on): under WSL2 its cuMemMap calls can fail with "CUDA driver error: device not ready".
 To get it back anyway: PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python trellis_lod2.py ...
+A building too big for the card: on Windows / WSL the NVIDIA driver does not stop with "out of memory" when the
+card is full, it quietly puts the rest into normal RAM ("shared GPU memory") - 10-15x slower (Abtsbrede 43 on
+2026-11-17: 32 s per step instead of 2.2, generation 23 min instead of 2). So while TRELLIS runs its sampling loops
+(25 steps, each the full model) it may only use what was free on the card at the start (--gpu-cap auto; a number
+= GB; off = no check). A building that needs more stops at the first step and is made again with the fine stage
+lower: 1024 -> 896 -> 768 -> plain 512 (--no-fallback: no retries). The rough stage is kept, so a retry costs
+seconds. The log and the json say what was used: fine_res, fine_tokens, gpu_peak_gb (calibration for later).
 Then as for every model: blender_lowpoly.py on <result>.glb for the light version.
 
 Needs the stage-1 ENCODER of TRELLIS (microsoft/TRELLIS-image-large, MIT, 119 MB, downloaded on the first run);
@@ -61,6 +71,7 @@ import os
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "max_split_size_mb:512,garbage_collection_threshold:0.8")
 
 import argparse
+import contextlib
 import json
 import re
 import subprocess
@@ -80,6 +91,8 @@ FILL = 0.95            # longest side of the building in TRELLIS' unit cube (tra
                        # at the sides so the generator can add relief there too)
 
 
+MIN_FINE = 768        # lowest fine-stage resolution of a cascade before falling back to plain 512
+GPU_MARGIN_GB = 0.3   # --gpu-cap auto: free memory at the start minus this
 RESTART_CODE = 75     # child -> supervisor: "this process' CUDA context is broken, start a new one"
 MAX_GPU_TRIES = 2     # a job that breaks the GPU this often in one run is skipped
 CURRENT = {"stem": None}
@@ -328,6 +341,65 @@ def fit_to(src, tgt_tree, tgt, iters=40, keep=0.8):
     return M, before, after
 
 
+def wall_frame(P):
+    """(u, v): horizontal unit vectors (x, z) along the long and the short side of the smallest rectangle around the
+    points' ground plan - the directions the building's walls run in"""
+    from scipy.spatial import ConvexHull
+    xz = P[:, [0, 2]]
+    h = xz[ConvexHull(xz).vertices]
+    best = None
+    for i in range(len(h)):
+        e = h[(i + 1) % len(h)] - h[i]
+        n = np.hypot(*e)
+        if n < 1e-9:
+            continue
+        u = e / n
+        v = np.array([-u[1], u[0]])
+        a, b = h @ u, h @ v
+        w, d = a.max() - a.min(), b.max() - b.min()
+        if best is None or w * d < best[0]:
+            best = (w * d, u, v) if w >= d else (w * d, v, -u)
+    return best[1], best[2]
+
+
+def fit_axes(src, tgt, iters=30, keep=0.8, lim=(0.85, 1.18)):
+    """after fit_to: one scale per building axis (length, width, height) + shift, src -> guide. TRELLIS guesses the
+    depth of a building from one photo, so its proportions are a few percent off; this sets them right without
+    visible stretching (each scale stays within lim). Point pairs are taken both ways (model -> guide and guide ->
+    model), so a model that is too short is pulled out just as one that is too wide is pushed in; the worst
+    (1-keep) of each are ignored. Returns 4x4, (s_length, s_width, s_height), mean two-way distance before/after."""
+    from scipy.spatial import cKDTree
+    u, v = wall_frame(tgt)
+    B = np.array([[u[0], 0, u[1]], [0, 1, 0], [v[0], 0, v[1]]])        # rows: length, up, width
+    a0, b = src @ B.T, tgt @ B.T
+    tree_b = cKDTree(b)
+
+    def pairs(a):
+        d1, j1 = tree_b.query(a)
+        d2, j2 = cKDTree(a).query(b)
+        k1, k2 = d1 <= np.quantile(d1, keep), d2 <= np.quantile(d2, keep)
+        return (np.concatenate([np.flatnonzero(k1), j2[k2]]), np.concatenate([j1[k1], np.flatnonzero(k2)]),
+                float((d1[k1].mean() + d2[k2].mean()) / 2))
+
+    s, t = np.ones(3), np.zeros(3)
+    ia, ib, before = pairs(a0)
+    after = before
+    for _ in range(iters):
+        x, y = a0[ia], b[ib]
+        mx, my = x.mean(0), y.mean(0)
+        s_new = np.clip(((x - mx) * (y - my)).sum(0) / np.maximum(((x - mx) ** 2).sum(0), 1e-12), *lim)
+        t_new = my - s_new * mx
+        done = np.abs(s_new - s).max() < 1e-4 and np.abs(t_new - t).max() < 1e-3
+        s, t = s_new, t_new
+        ia, ib, after = pairs(a0 * s + t)
+        if done:
+            break
+    M = np.eye(4)
+    M[:3, :3] = B.T @ np.diag(s) @ B
+    M[:3, 3] = B.T @ t
+    return M, (float(s[0]), float(s[2]), float(s[1])), before, after
+
+
 def picture(path, occ_lod2, occ, title):
     """top / front / side views: grey = both, red = LoD2 only, blue = result only"""
     from PIL import Image, ImageDraw
@@ -420,9 +492,9 @@ def encode_ss(enc, occ, device):
 
 
 def coords_for(occ, res_name):
-    """occupancy (64^3) -> the coords TRELLIS' stage 2 takes (32^3 for 512/cascade, 64^3 for 1024)"""
+    """occupancy (64^3) -> the coords TRELLIS' stage 2 takes (32^3 for 512 / any "<N>_cascade", 64^3 for 1024)"""
     import torch
-    ss_res = {"512": 32, "1024": 64, "1024_cascade": 32, "1536_cascade": 32}[res_name]
+    ss_res = 64 if res_name == "1024" else 32
     o = torch.from_numpy(occ)[None, None]
     if ss_res != o.shape[2]:
         ratio = o.shape[2] // ss_res
@@ -430,28 +502,144 @@ def coords_for(occ, res_name):
     return torch.argwhere(o)[:, [0, 2, 3, 4]].int()
 
 
-def stages23(pipe, coords, cond512, cond1024, res, a):
-    """TRELLIS.2's own detail + texture stages on the given rough shape (as in Trellis2ImageTo3DPipeline.run)"""
+class Spill(RuntimeError):
+    """raised instead of spilling into normal RAM; says "out of memory", so the usual retry handles it"""
+
+
+class SpillGuard:
+    """Watches TRELLIS' sampling loops: after every model call, if PyTorch holds more GPU memory than was free on
+    the card at the start, the rest is in normal RAM ("shared GPU memory", 10-15x slower) -> Spill. Only the loops
+    (25 steps each); single passes (upsample, decode, export) may still spill a little, as before.
+    .on = False for the last try (plain 512): then a slow result is better than none."""
+
+    def __init__(self, torch, how):
+        self.torch, self.limit, self.on, self.peak = torch, None, True, 0
+        if how == "off":
+            log("GPU: no spill check (--gpu-cap off)")
+            return
+        free, total = torch.cuda.mem_get_info()
+        gb = free / 2**30 - GPU_MARGIN_GB if how == "auto" else float(how)
+        self.limit = int(gb * 2**30)
+        log(f"GPU: {free / 2**30:.1f} of {total / 2**30:.1f} GB free; TRELLIS' sampling may use {gb:.1f} GB "
+            f"(more would spill into normal RAM: made at a lower resolution instead)")
+        if free / 2**30 < 8:
+            log(f"  NOTE: only {free / 2**30:.1f} GB free - another program uses the GPU "
+                f"(ComfyUI, Blender, a browser?). Close it for full quality.")
+
+    @contextlib.contextmanager
+    def __call__(self, model):
+        t = self.torch
+        t.cuda.empty_cache()                  # cached blocks of earlier passes would count as "needed"
+        t.cuda.reset_peak_memory_stats()
+        limit = self.limit if self.on else None
+
+        def check(*_):
+            used = t.cuda.max_memory_reserved()
+            if limit is not None and used > limit:
+                raise Spill(f"out of memory on the card: needs > {used / 2**30:.1f} GB, {limit / 2**30:.1f} GB "
+                            f"free (the rest would spill into normal RAM, 10-15x slower)")
+
+        mods = [m for m in (model if isinstance(model, (list, tuple)) else [model])
+                if hasattr(m, "register_forward_hook")]
+        hooks = [m.register_forward_hook(check) for m in mods]
+        try:
+            yield
+        finally:
+            for h in hooks:
+                h.remove()
+            self.peak = max(self.peak, t.cuda.max_memory_reserved())
+
+
+def shape_cascade(pipe, cond512, cond1024, coords, sp, top, max_tokens, guard, memo):
+    """Trellis2ImageTo3DPipeline.sample_shape_slat_cascade with two changes: the fine stage also runs below 1024
+    (top = 896 / 768 when a building is too big for the card at 1024), and the upsampled coords stay in memo, so a
+    retry at a lower resolution starts at the fine stage. Above 1024 the token cap reduces as upstream does."""
+    import torch
+    from trellis2.modules.sparse import SparseTensor
+    M = pipe.models
+    params = {**pipe.shape_slat_sampler_params, **sp}
+    std = torch.tensor(pipe.shape_slat_normalization["std"])[None]
+    mean = torch.tensor(pipe.shape_slat_normalization["mean"])[None]
+    if "hr_coords" not in memo:
+        memo["stage"] = "shape 512"
+        fm = M["shape_slat_flow_model_512"]
+        noise = SparseTensor(feats=torch.randn(coords.shape[0], fm.in_channels).to(pipe.device), coords=coords)
+        if pipe.low_vram:
+            fm.to(pipe.device)
+        with guard(fm):
+            slat = pipe.shape_slat_sampler.sample(fm, noise, **cond512, **params, verbose=True,
+                                                  tqdm_desc="Sampling shape SLat").samples
+        if pipe.low_vram:
+            fm.cpu()
+        slat = slat * std.to(slat.device) + mean.to(slat.device)
+        memo["stage"] = "upsample"
+        dec = M["shape_slat_decoder"]
+        if pipe.low_vram:
+            dec.to(pipe.device)
+            dec.low_vram = True
+        hr = dec.upsample(slat, upsample_times=4)
+        if pipe.low_vram:
+            dec.cpu()
+            dec.low_vram = False
+        memo["hr_coords"] = hr.cpu()
+        del slat, hr, noise
+    hr_coords = memo["hr_coords"].to(pipe.device)
+    res = top
+    while True:
+        q = torch.cat([hr_coords[:, :1], ((hr_coords[:, 1:] + 0.5) / 512 * (res // 16)).int()], dim=1)
+        c = q.unique(dim=0)
+        if c.shape[0] < max_tokens or res <= 1024:
+            break
+        res -= 128
+    del hr_coords, q
+    memo.update(stage=f"shape {res}", fine_res=res, fine_tokens=int(c.shape[0]))
+    log(f"  fine stage at {res}: {c.shape[0]:,} tokens")
+    fm = M["shape_slat_flow_model_1024"]
+    noise = SparseTensor(feats=torch.randn(c.shape[0], fm.in_channels).to(pipe.device), coords=c)
+    if pipe.low_vram:
+        fm.to(pipe.device)
+    with guard(fm):
+        slat = pipe.shape_slat_sampler.sample(fm, noise, **cond1024, **params, verbose=True,
+                                              tqdm_desc="Sampling shape SLat").samples
+    if pipe.low_vram:
+        fm.cpu()
+    return slat * std.to(slat.device) + mean.to(slat.device), res
+
+
+def stages23(pipe, coords, cond512, cond1024, res, a, guard, memo):
+    """TRELLIS.2's own detail + texture stages on the given rough shape (as in Trellis2ImageTo3DPipeline.run).
+    res: "512", "1024" or "<N>_cascade" (1536, 1024, 896, 768). Returns (mesh, resolution used)."""
     import torch
     sp = {"steps": a.steps}
     coords = coords.to(pipe.device)
     M = pipe.models
-    if res == "512":
-        shape = pipe.sample_shape_slat(cond512, M["shape_slat_flow_model_512"], coords, sp)
-        tex = pipe.sample_tex_slat(cond512, M["tex_slat_flow_model_512"], shape, sp)
-        r = 512
-    elif res == "1024":
-        shape = pipe.sample_shape_slat(cond1024, M["shape_slat_flow_model_1024"], coords, sp)
-        tex = pipe.sample_tex_slat(cond1024, M["tex_slat_flow_model_1024"], shape, sp)
-        r = 1024
+    if res in ("512", "1024"):
+        memo["stage"] = f"shape {res}"
+        fm, tm = M[f"shape_slat_flow_model_{res}"], M[f"tex_slat_flow_model_{res}"]
+        cond = cond512 if res == "512" else cond1024
+        with guard(fm):
+            shape = pipe.sample_shape_slat(cond, fm, coords, sp)
+        r = int(res)
     else:
-        shape, r = pipe.sample_shape_slat_cascade(cond512, cond1024, M["shape_slat_flow_model_512"],
-                                                  M["shape_slat_flow_model_1024"], 512,
-                                                  1536 if res == "1536_cascade" else 1024,
-                                                  coords, sp, a.max_tokens)
-        tex = pipe.sample_tex_slat(cond1024, M["tex_slat_flow_model_1024"], shape, sp)
+        shape, r = shape_cascade(pipe, cond512, cond1024, coords, sp, int(res.split("_")[0]), a.max_tokens,
+                                 guard, memo)
+        cond, tm = cond1024, M["tex_slat_flow_model_1024"]
+    memo["stage"] = f"texture {r}"
+    with guard(tm):
+        tex = pipe.sample_tex_slat(cond, tm, shape, sp)
+    memo["stage"] = f"decode {r}"
     torch.cuda.empty_cache()
-    return pipe.decode_latent(shape, tex, r)[0]
+    return pipe.decode_latent(shape, tex, r)[0], r
+
+
+def lower(res, memo, a):
+    """the next try after res ran out of GPU memory: the fine stage 128 lower, then plain 512; None = give up"""
+    if a.no_fallback or res == "512":
+        return None
+    r = memo.get("fine_res")
+    if res.endswith("_cascade") and r and r - 128 >= MIN_FINE:
+        return f"{r - 128}_cascade"
+    return "512"
 
 
 def save_mesh(tb, mesh, path, res, extra):
@@ -530,6 +718,18 @@ def export_placed(tb, pt, out, a, tgt, tree, lod2_size, meta_base):
         else:
             fit["used"] = False
             log(f"     fit rejected (scale {sc:.3f}, turn {yaw:+.1f} deg, {d0:.2f} -> {d1:.2f} m): kept the placement")
+        if a.fit_axes:                                    # proportions: length, width, height each on their own
+            V, F = np.asarray(glb.vertices), np.asarray(glb.faces)
+            src = sample_surface(V, F, 30_000, np.random.default_rng(2), skip_bottom=True)
+            M2, (sl, sw, sh), e0, e1 = fit_axes(src, tgt[::3])
+            fit["axes"] = dict(length=round(sl, 4), width=round(sw, 4), height=round(sh, 4),
+                               two_way_dist_m_before=round(e0, 3), two_way_dist_m_after=round(e1, 3), used=e1 < e0)
+            if e1 < e0:
+                glb.apply_transform(M2)
+                log(f"     proportions: length x{sl:.3f}, width x{sw:.3f}, height x{sh:.3f}; "
+                    f"mean distance {e0:.2f} -> {e1:.2f} m")
+            else:
+                log(f"     proportions kept (a per-axis fit made it no better: {e0:.2f} -> {e1:.2f} m)")
     glb.apply_translation([0.0, -float(glb.vertices[:, 1].min()), 0.0])     # stands on the ground (y = 0)
     glb.export(str(out), extension_webp=False)
     sz = glb.extents
@@ -577,6 +777,8 @@ def main():
     ap.add_argument("--headroom", type=float, default=0.2, help="free room above the roof (share of the height)")
     ap.add_argument("--margin", type=int, default=1, help="--follow 1: LoD2 cells grown by this many cells")
     ap.add_argument("--fit", choices=["icp", "none"], default="icp")
+    ap.add_argument("--fit-axes", action="store_true",
+                    help="after --fit icp: also set length, width and height right, each with its own scale (0.85-1.18)")
     ap.add_argument("--preview", action="store_true", help="stage 1 only: the *_stage1.png pictures, no models")
     ap.add_argument("--res", default=None, choices=["512", "1024", "1024_cascade", "1536_cascade"])
     ap.add_argument("--steps", type=int, default=None)
@@ -586,7 +788,11 @@ def main():
     ap.add_argument("--max-tokens", type=int, default=49152)
     ap.add_argument("--restarts", type=int, default=3,
                     help="fresh processes after a CUDA driver error / GPU reset (0 = off)")
-    ap.add_argument("--no-fallback", action="store_true", help="no retry at 512 when the GPU runs out of memory")
+    ap.add_argument("--no-fallback", action="store_true",
+                    help="no retry at a lower resolution when the GPU runs out of memory")
+    ap.add_argument("--gpu-cap", default="auto",
+                    help="GPU memory TRELLIS' sampling may use: auto (free on the card at the start), a number in GB, "
+                         "or off (no check: a too-big building spills into normal RAM, 10-15x slower)")
     ap.add_argument("--name", help="name of the results (default: the LoD2 file's name without _lod2)")
     ap.add_argument("--out", default=str(HERE / "glb" / "lod2"))
     ap.add_argument("--overwrite", action="store_true")
@@ -660,7 +866,7 @@ def main():
         pipe.cuda()
         tb.patch_fill_holes()
         enc = tmodels.from_pretrained(ENCODER).eval()
-        resolutions = [a.res] + (["512"] if a.res != "512" and not a.no_fallback else [])
+        guard = SpillGuard(torch, a.gpu_cap)
 
         by_photo = {}
         for j in jobs:
@@ -724,12 +930,19 @@ def main():
                         "seed": seed, "quality": a.quality, "steps": a.steps, "turn_deg": pl["yaw"],
                         "headroom": a.headroom, "stage1_lod2_kept": round(kept, 3), "stage1_new": round(new, 3)}
                 place_s = {"yaw": pl["yaw"], "R": pl["R"].tolist(), "k": pl["k"], "c": pl["c"].tolist()}
-                for res in resolutions:
+                memo, res = {}, a.res                  # memo: the cascade's upsampled coords, kept for retries
+                while res:
                     ok = False
+                    guard.on = res != "512" or a.no_fallback        # last try: slow is better than nothing
+                    guard.peak = 0
                     try:
-                        mesh = stages23(pipe, coords_for(occ, res), cond512, cond1024, res, a)
+                        mesh, r = stages23(pipe, coords_for(occ, res), cond512, cond1024, res, a, guard, memo)
+                        peak = round(guard.peak / 2**30, 2)
+                        more = {"fine_res": r, "gpu_peak_gb": peak}
+                        if res.endswith("_cascade"):
+                            more["fine_tokens"] = memo.get("fine_tokens")
                         raw, kept_f = save_mesh(tb, mesh, mesh_dir / f"{stem}.pt", res,
-                                                {"place": place_s, "info": dict(info, res=res)})
+                                                {"place": place_s, "info": dict(info, res=res, **more)})
                         del mesh
                         ok = True
                     except Exception as e:
@@ -738,14 +951,19 @@ def main():
                         where = tb.where_failed(e)
                         del e
                     if ok:
-                        log(f"  generated at {res}: {raw:,} raw faces -> {kept_f:,} saved ({time.time() - t1:.0f} s)")
+                        log(f"  generated at {res}" + (f" (fine stage {r})" if str(r) not in res else "")
+                            + f": {raw:,} raw faces -> {kept_f:,} saved, sampling needed {peak:.1f} GB "
+                            f"({time.time() - t1:.0f} s)")
                         tb.free_gpu()
                         break
                     tb.clear_cuda_error()
                     tb.pipeline_to_cpu(pipe)
                     tb.free_gpu()
-                    log(f"  OOM at {res} in {where} ({tb.gpu_free_gb():.1f} GB GPU free)"
-                        + ("; retrying at 512" if res != resolutions[-1] else "; giving up on this one"))
+                    nxt = lower(res, memo, a)
+                    log(f"  OOM at {res} in {memo.get('stage', '?')}: {where} ({tb.gpu_free_gb():.1f} GB GPU free)"
+                        + (f"; trying {nxt}" if nxt else "; giving up on this one"))
+                    res = nxt
+                del memo
                 CURRENT["stem"] = None
         del pipe, enc
         tb.free_gpu()

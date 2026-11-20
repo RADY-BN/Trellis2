@@ -32,6 +32,10 @@ other photos of the building count as the nearest ones. Qwen itself gets no degr
 
     --fill 0.92          share of the picture's width or height the building fills (fit; 0.5-0.98)
     --no-fit             no find run, no crop: the whole photo as before
+    --redraw             for blurry pictures (renderings of an aerial 3D scan): shape, layout and colours are
+                         kept, the detail (windows, roof tiles, stone) is drawn new instead of kept as it is
+    --faithful           with --redraw: invent nothing - no half-timbering, trims, balconies, dormers ... that the
+                         scan does not show (plain --redraw may add them: richer, but not the real building)
     --refs 2|3           also show Qwen the nearest other photos (to see what is hidden; default 1 = only its own)
     --views 45 135       only the photos at these angles
     --seed 7             another try
@@ -88,6 +92,35 @@ CLEAN = [
     "Sharp, clean detail: crisp stone, brick, plaster, roof tiles and window frames, straight edges; repair blurry "
     "or melted areas so they match the rest of the building. No blur, no noise, no text, no labels, no frame.",
 ]
+# --redraw: for blurry pictures (renderings of an aerial 3D scan, e.g. the NRW 3D-Mesh). The two "keep it exactly /
+# repair" lines of CLEAN are replaced: shape, layout and colours stay, the detail is drawn new.
+REDRAW = {
+    3: "Picture 1 is a blurry rendering of a real building from an aerial 3D scan. Redraw the building as a sharp, "
+       "detailed, photorealistic photo of the same building. Keep its overall shape and proportions, the layout "
+       "and size of all its parts, its roof shapes, and its wall and roof colours.",
+    6: "Do not copy the blur: wherever the scan is blurred, smeared or melted, draw what a real building of this kind "
+       "has there - crisp windows with frames and glass in regular rows, doors, roof tiles or slates, gutters, "
+       "cornices, stone, brick or plaster with real texture, straight walls and clean edges. Every window is "
+       "closed: a flat pane of grey-blue glass that reflects the sky, set slightly back in the wall, with its frame "
+       "and bars drawn on the glass - never a black hole, never an empty opening one can look through. No blur, "
+       "no smears, no noise, no text, no labels, no frame.",
+}
+# --redraw --faithful: as sharp as --redraw, but nothing invented. Plain --redraw drew half-timbering onto a plain
+# plastered house (Abtsbrede 43, 2026-11-20): richer texture, but not the real building. Compare both.
+REDRAW_FAITHFUL = {
+    3: "Picture 1 is a blurry rendering of a real building from an aerial 3D scan. Redraw it as a sharp, "
+       "detailed, photorealistic photo of exactly this building - not a nicer or more typical one. Keep its "
+       "overall shape and proportions, the layout and size of all its parts, its roof shapes, its style, and "
+       "its wall and roof materials and colours.",
+    6: "Do not copy the blur, but invent nothing: plain plaster walls stay plain plaster, brick stays brick, a "
+       "simple house stays simple. Add no half-timbering, no wooden beams, no stone trims or corner stones, no "
+       "ornaments, and no balconies, bay windows, porches, shutters or dormers that Picture 1 does not show. "
+       "Where the scan is blurred, draw the simplest real detail that fits what is there: crisp windows with "
+       "frames and glass where the scan shows windows, roof tiles or slates, gutters, straight walls and clean "
+       "edges. Every window is closed: a flat pane of grey-blue glass that reflects the sky, set slightly back in "
+       "the wall, with its frame and bars drawn on the glass - never a black hole, never an empty opening one can "
+       "look through. No blur, no smears, no noise, no text, no labels, no frame.",
+}
 # fit, clean run: Picture 1 is already cropped around the building
 FIT_LINE = ("The building already fills almost all of Picture 1: keep every part of it inside the picture, "
             "nothing of it cut off at the edges.")
@@ -111,15 +144,16 @@ def deg(a):
     return f"{a:g}"
 
 
-def build_clean_prompt(refs, hint=None, fit=False):
+def build_clean_prompt(refs, hint=None, fit=False, redraw=False, faithful=False):
     """Same-view clean-up of refs[0]; refs[1:] (other photos of the building) only help to see what is hidden."""
+    swap = REDRAW_FAITHFUL if faithful else REDRAW
     target = "the main building in the centre of the picture" + (f" ({hint})" if hint else "")
     lines = []
     if len(refs) > 1:
         others, it = ("Picture 2 shows", "it") if len(refs) == 2 else (f"Pictures 2 to {len(refs)} show", "them")
         lines.append(f"{others} the same building from other sides. Use {it} only to see which parts belong to the "
                      f"building and what is hidden in Picture 1; do not take {'its' if it == 'it' else 'their'} viewpoint.")
-    clean = [s.format(target=target) for s in CLEAN]
+    clean = [(swap.get(i, s) if redraw else s).format(target=target) for i, s in enumerate(CLEAN)]
     if fit:
         clean.insert(1, FIT_LINE)
     return "\n".join(lines + clean)
@@ -578,6 +612,11 @@ def main():
     p.add_argument("--clean", action="store_true", help=argparse.SUPPRESS)   # accepted and ignored (qwen_batch.py passes it)
     p.add_argument("--hint", help="what the building is, e.g. 'the cathedral with the tall green spire' "
                                   "(helps when it touches other buildings)")
+    p.add_argument("--redraw", action="store_true",
+                   help="for blurry pictures (renderings of a 3D scan): keep shape, layout and colours, draw the detail new")
+    p.add_argument("--faithful", action="store_true",
+                   help="with --redraw: invent nothing (no half-timbering, trims, balconies ... that the scan does "
+                        "not show); plain --redraw may add such detail")
     p.add_argument("--fill", type=float, default=FILL,
                    help=f"share of the picture's width or height the building fills (default {FILL})")
     p.add_argument("--no-fit", dest="fit", action="store_false",
@@ -638,7 +677,7 @@ def main():
             continue
         others = sorted((pa for pa in photos if pa[0] != f), key=lambda pa: angdist(pa[1], t))
         refs = [(f, t)] + others[:a.refs - 1]
-        jobs.append((t, refs, build_clean_prompt(refs, a.hint, a.fit), out / f"{name}_az{az_name(t)}.png",
+        jobs.append((t, refs, build_clean_prompt(refs, a.hint, a.fit, a.redraw, a.faithful), out / f"{name}_az{az_name(t)}.png",
                      size if (size or a.fit) else size_like(f)))
     if not jobs:
         sys.exit("no photo at the angles given with --views")
