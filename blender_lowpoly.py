@@ -57,6 +57,10 @@ Main options, --method vox_press / flat
                        into the wall (recess), on the wall (flush) or are left as holes (off). Only where the
                        sheet sits IN a wall: building behind it and wall above it (no verge boards / gable flaps)
   --vox 1              vox_press: voxel size in grid cells (2 = lighter, small dormers suffer)
+  --thicken 1.5        vox_press / flat: before the rebuild, a copy of the original gets this many grid cells of
+                       thickness inward on every part (never through the back of a part) and is merged into
+                       the closed rebuild, so paper-thin glass / doors / thin edges are kept instead of dropped
+                       (Abtsbrede 43's bay window: lost without, kept with; look 0.069 -> 0.034). 0 = off
   --detail 200         grid cells across the model's longest side; a detail smaller than about one cell is
                        gone (20 m house: 10 cm, 100 m church: 50 cm). Triangles grow roughly with its square.
                        40 - 600; above ~230 the rebuild gets 4x heavier (several GB of memory, minutes).
@@ -154,6 +158,9 @@ def parse_args():
     p.add_argument("--keep-holes", action="store_true", help="don't close the holes of the original")
     p.add_argument("--no-repair", action="store_true",
                    help="don't rebuild a closed surface first (keeps the original's gaps and thin flaps)")
+    p.add_argument("--thicken", type=float, default=1.5,
+                   help="vox_press / flat: before the rebuild, give every paper-thin part (glass, doors, thin "
+                        "edges) this many grid cells of thickness inward, so it is kept (0 = off)")
     p.add_argument("--repair-depth", type=int, default=0,
                    help="detail of the rebuilt surface: 9 = 460 cells across the model, 10 = 920 (0 = auto)")
     p.add_argument("--min-faces", type=int, default=300)
@@ -452,13 +459,62 @@ def clean_copy(high, name, size):
     return low
 
 
-def remesh_repair(high, name, size, tol, depth=0):
+def thicken_inward(obj, size, t, n_dirs=24):
+    """Give every part of the surface at least thickness t, inward, so the rebuild can't drop it: the
+    generator often makes glass, doors and thin roof edges as paper (one sheet, no volume), and Remesh Sharp
+    / the voxel remesh keep only what has an inside (Abtsbrede 43's bay window, 2026-11-20). Faces are first
+    turned to the side they are seen from; then each vertex is pushed inward by t, but never further than the
+    back of its own part (a ray inward): solid walls don't change, thin solids don't grow out the other side,
+    paper sheets get t. Returns (share of vertices thickened, share of faces turned)."""
+    flipped, _unseen, _dropped = orient_by_sight(obj, size, n_dirs)
+    me = obj.data
+    me.update()
+    V, T = mesh_arrays(obj)
+    nV = np.zeros((len(me.vertices), 3))
+    me.vertices.foreach_get("normal", nV.ravel())
+    tree = BVHTree.FromPolygons(V.tolist(), T.tolist())
+    eps = size * 1e-4
+    w = np.ones(len(V))
+    for i, (p, n) in enumerate(zip(V, nV)):
+        if n.dot(n) < 0.5:
+            continue
+        hit = tree.ray_cast(Vector(p - n * eps), Vector(-n), t)
+        if hit[0] is not None:
+            w[i] = min(1.0, (hit[3] + eps) / t)
+    vg = obj.vertex_groups.new(name="thicken")
+    for val in np.unique(np.round(w, 2)):
+        idx = np.nonzero(np.round(w, 2) == val)[0].tolist()
+        vg.add(idx, float(val), 'REPLACE')
+    mod = obj.modifiers.new("thicken", 'SOLIDIFY')
+    mod.thickness = t
+    mod.offset = -1.0                                 # inward, behind the (now outward) faces
+    mod.use_rim = True                                # open edges get a rim: paper becomes a closed slab
+    mod.use_even_offset = False
+    mod.vertex_group = vg.name
+    mod.thickness_vertex_group = 0.0                  # weight 0 -> no thickness
+    apply_modifiers(obj)
+    obj.vertex_groups.clear()
+    return float((w > 0.99).mean()), flipped
+
+
+def remesh_repair(high, name, size, tol, depth=0, thicken=0.0):
     """A clean, closed version of the original: Blender's Remesh (Sharp, octree dual contouring) closes
     every gap, crack and open edge and drops zero-thickness flaps; a voxel remesh then makes it one
-    clean manifold surface. Cells are about the allowed error. Returns the object, cell size, depth."""
+    clean manifold surface. Cells are about the allowed error. thicken > 0: a copy of the original with
+    every part given that thickness inward (thicken_inward) is merged in by the voxel remesh, so paper-thin
+    parts (glass, doors) are kept instead of dropped.
+    Returns the object, cell size, depth."""
     low = clean_copy(high, name, size)
     if not depth:
         depth = int(min(11, max(8, math.ceil(math.log2(size / (0.9 * 1.25 * tol))))))
+    sheets = None
+    if thicken > 0:
+        t0 = time.time()
+        sheets = clean_copy(high, name + "_thickened", size)
+        share, flipped = thicken_inward(sheets, size, thicken)
+        log(f"thickened inward by {thicken * 100 if size > 1.5 else thicken:.3g}{' cm' if size > 1.5 else ''} "
+            f"(never through the back of a part; {share * 100:.0f} % of the surface had no back that close), "
+            f"{flipped * 100:.0f} % of the faces turned first ({time.time() - t0:.0f}s; --thicken 0: off)")
     mod = low.modifiers.new("repair", 'REMESH')
     mod.mode = 'SHARP'
     mod.octree_depth = depth
@@ -470,6 +526,20 @@ def remesh_repair(high, name, size, tol, depth=0):
     except AttributeError:
         pass
     apply_modifiers(low)
+    if sheets is not None:
+        # Remesh Sharp made the closed solid (gaps closed, inside filled) but dropped the paper parts; the
+        # thickened copy still has them as slabs. Its layers cross each other, which Remesh Sharp gets
+        # wrong (holes), and alone it leaks (the inside would stay hollow), so: both together into the
+        # voxel remesh below, which merges overlapping closed shapes into one solid.
+        bm = bmesh.new()
+        bm.from_mesh(low.data)
+        bm.from_mesh(sheets.data)
+        bm.to_mesh(low.data)
+        bm.free()
+        low.data.update()
+        me = sheets.data
+        bpy.data.objects.remove(sheets)
+        bpy.data.meshes.remove(me)
     # dual contouring leaves tiny tunnels and edges shared by 3+ faces, which stop the reduction;
     # a voxel remesh of the now closed shape makes one clean manifold surface
     cell = size / (2 ** depth * 0.9)
@@ -1955,7 +2025,10 @@ def process(path, args):
         depth = args.repair_depth                       # flat: cells about half the grid's are enough
         if flat and not depth:
             depth = int(min(10, max(8, math.ceil(math.log2(2.0 * cells / 0.9)))))
-        low, cell, depth = remesh_repair(high, name, size, tol, depth)
+        thick = 0.0
+        if flat and args.thicken > 0:                   # survive the grid: thicker than its cell
+            thick = args.thicken * size / cells * (args.vox if args.method == "vox_press" else 1.0)
+        low, cell, depth = remesh_repair(high, name, size, tol, depth, thick)
         log(f"rebuilt as a closed surface (Remesh Sharp, depth {depth}, cells {unit(cell)}): "
             f"{len(low.data.polygons):,} tris, gaps closed ({time.time() - t:.0f}s; --no-repair: keep original)")
         meter = ErrorMeter(low)                         # reduce relative to the clean shape
