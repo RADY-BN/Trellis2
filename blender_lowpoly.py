@@ -4,14 +4,23 @@ blender_lowpoly.py - make a light low-poly copy of a building GLB and bake its t
 Ways to reduce (--method):
 
   auto (default)   merge, unless the generated surface is too open to merge (--open-max): then vox_press, with
-                   a NOTE that making the model again (other seed) may be better. Then the look check: original
-                   and low poly rendered from 8 sides, one-sided like Unreal, compared (see-through / outline /
-                   colour, lower is better) -> log + <name>_check.json; a NOTE when it looks off.
-  merge            Keep the generated surface and repair it instead of rebuilding: seams welded, holes closed,
-                   every face turned to the side it is seen from (only sealed inner shells nobody can see are
-                   dropped), then triangles removed until the low poly would move more than --error-cm (3 cm,
-                   at least 3x the surface ripple) away. Windows, doors, roof windows and frames stay as real
-                   geometry (Abtsbrede 47: 11-17k tris with windows vs 2,380 flat; 54: 14,254 vs 19,983).
+                   a NOTE that making the model again (other seed) may be better. --open-max is raised for big
+                   buildings, where vox_press's grid cell is coarse (--fine-cell-cm; the 108 m Dom: 54 cm cells
+                   melted chapels, gables and tower openings). Then the look check: original and low poly
+                   rendered from 8 sides, one-sided like Unreal, compared (see-through / outline / colour, lower
+                   is better) -> log + <name>_check.json; a NOTE when it looks off (> 0.06). When it does, the
+                   other way (merge <-> vox_press) is made too and the one that looks better is kept; the other
+                   is saved as <name>.<method>.glb beside it (--no-second-try: don't).
+  merge            Keep the generated surface and repair it instead of rebuilding: seams welded, holes closed;
+                   then everything nobody outside can see is deleted (inner walls, floors, stairs, layers under
+                   roofs, the underside: the model rendered from 113 directions round and above with each
+                   triangle's number as colour - what shows in no pixel goes; --keep-inside: don't). Then
+                   MeshLab's quadric decimation (qem_worker.py + pymeshlab, see there; Blender's Decimate if it is
+                   missing) to the fewest triangles with 95 % of the surface within --qem-p95 x the allowed error
+                   (3 cm, at least 3x the surface ripple and --merge-error x size), lost spots weighted and made
+                   again; faces turned to the side seen from outside (the same kind of render).
+                   2026-11-23: Abtsbrede 54 14,254 -> 1,585 tris (look 0.017 both; 84 % of its surface was
+                   inside); Dom 61k -> ~28k.
   vox_press        Voxel remesh at one grid cell first (a low-pass filter: roof-tile relief
                    and bumps are averaged away, the surface becomes clean planes), doors / garage doors /
                    windows the repair lost are rebuilt as solid panels set back into the wall (--openings),
@@ -114,6 +123,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 T0 = time.time()
+LOOK_NOTE = 0.06            # look check score above which a low poly is flagged (and auto tries the other way)
 
 
 def log(msg):
@@ -141,6 +151,17 @@ def parse_args():
     p.add_argument("--open-max", type=float, default=70.0,
                    help="auto: up to this much open edge (length x size / area, after welding) the surface is "
                         "merged; above it it is rebuilt (Abtsbrede 54: 0.3, 47: 29, 43 with its holes unfilled: 160)")
+    p.add_argument("--merge-error", type=float, default=0.001,
+                   help="merge: allowed error is 3 cm, but at least this share of the size (0.1 %%: houses up to "
+                        "30 m keep 3 cm, the 108 m Dom gets 10.8 cm instead of 76k tris at 5 cm); --error-cm wins")
+    p.add_argument("--fine-cell-cm", type=float, default=15.0,
+                   help="auto: vox_press rebuilds on a grid of --detail cells across the building, so its cell grows "
+                        "with the building (Abtsbrede houses 7-15 cm, the 108 m Paderborn Dom 54 cm) and everything "
+                        "under ~1.5 cells melts. Up to this cell size --open-max is used as it is; above it, it is "
+                        "raised by cell / this (Dom: 70 x 3.6 = 252 -> merge). 0 = off")
+    p.add_argument("--no-second-try", action="store_true",
+                   help="auto: when the look check flags the low poly (score > 0.06), don't also make it the other "
+                        "way (merge <-> vox_press) and keep the better one")
     p.add_argument("--no-look-check", action="store_true",
                    help="skip the look check (original vs low poly rendered from 8 sides, one-sided like Unreal)")
     p.add_argument("--vox", type=float, default=1.0, help="vox_press: voxel size in grid cells")
@@ -156,6 +177,17 @@ def parse_args():
     p.add_argument("--planar", type=float, default=None,
                    help="merge flat areas up to this angle (deg); default 8 for flat, 0 for collapse")
     p.add_argument("--keep-holes", action="store_true", help="don't close the holes of the original")
+    p.add_argument("--reducer", choices=["auto", "meshlab", "blender"], default="auto",
+                   help="merge: reduce with MeshLab's quadric decimation (qem_worker.py + pymeshlab in TRELLIS.2\\"
+                        "_pylibs; auto falls back to Blender's Decimate when it is missing) or with Blender's")
+    p.add_argument("--qem-p95", type=float, default=0.5,
+                   help="MeshLab: fewest triangles with 95 %% of the surface within this x the allowed error "
+                        "(Dom, allowed 10.8 cm: 0.5 -> ~25k tris; 1.0 -> ~13k)")
+    p.add_argument("--qem-python", default="",
+                   help="Python that has pymeshlab (default: Blender's own, with TRELLIS.2\\_pylibs on its path)")
+    p.add_argument("--keep-inside", action="store_true",
+                   help="merge: keep the triangles nobody outside can see (default: deleted before reducing - "
+                        "the Dom had 25 %% of its surface inside: inner walls, floors, stairs, layers under roofs)")
     p.add_argument("--no-repair", action="store_true",
                    help="don't rebuild a closed surface first (keeps the original's gaps and thin flaps)")
     p.add_argument("--thicken", type=float, default=1.5,
@@ -346,6 +378,13 @@ class ErrorMeter:
         d2 = distances(self.tree, sample_surface(V, own, self.n, self.rng))     # low -> original (bulges)
         d = np.concatenate([d1, d2])
         return float(np.percentile(d, 99)), float(np.percentile(d, 99.9)), float(d.mean())
+
+    def percentiles(self, V, T, qs=(95, 99, 99.9)):
+        """Error percentiles (both ways) and the original's sample points the low poly lost by more than
+        each distance asked for later: returns (percentiles, distances original -> low)."""
+        d1 = distances(bvh(V, T), self.high_pts)
+        d2 = distances(self.tree, sample_surface(V, T, self.n, self.rng))
+        return np.percentile(np.concatenate([d1, d2]), qs), d1
 
     def lost_spots(self, V, T, fill, limit):
         """Places where the low poly is more than `limit` off: parts of the original it lost (thin parts,
@@ -710,6 +749,167 @@ def sphere_dirs(n):
     return np.stack([np.cos(th) * np.sin(phi), np.sin(th) * np.sin(phi), np.cos(phi)], 1)
 
 
+def render_sides(obj, res=1200, elevs=(0, 12, 25, 40, 55, 70, 85), n_az=24):
+    """How each triangle is seen from outside: the model rendered with each triangle's number as its colour
+    (Cycles, 1 sample, no filtering) from all round - n_az directions at elevation 0 (fewer higher up) for
+    each of `elevs` degrees, parallel (orthographic) like a far-away viewer, never from below the ground.
+    Returns (pixels that saw its front, pixels that saw its back) per polygon."""
+    import shutil
+    import tempfile
+    sc = bpy.context.scene
+    keep = dict(engine=sc.render.engine, x=sc.render.resolution_x, y=sc.render.resolution_y,
+                pct=sc.render.resolution_percentage, film=sc.render.film_transparent, cam=sc.camera,
+                path=sc.render.filepath, fmt=sc.render.image_settings.file_format,
+                mode=sc.render.image_settings.color_mode, depth=sc.render.image_settings.color_depth,
+                view=sc.view_settings.view_transform, world=sc.world)
+    cyc = {k: getattr(sc.cycles, k) for k in ("samples", "use_denoising", "max_bounces", "filter_width",
+                                              "use_adaptive_sampling", "pixel_filter_type")}
+    me = obj.data.copy()
+    F = len(me.polygons)
+    att = me.attributes.new("_fid", 'FLOAT', 'FACE')
+    att.data.foreach_set("value", (np.arange(F) + 1).astype(np.float32))
+    mat = bpy.data.materials.new("_fid")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    at = nt.nodes.new("ShaderNodeAttribute")
+    at.attribute_name, at.attribute_type = "_fid", 'GEOMETRY'
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    rgb = nt.nodes.new("ShaderNodeCombineColor")
+    em = nt.nodes.new("ShaderNodeEmission")
+    nt.links.new(at.outputs["Fac"], rgb.inputs[0])                 # R: triangle number + 1
+    nt.links.new(geo.outputs["Backfacing"], rgb.inputs[1])         # G: 1 = its back was seen
+    nt.links.new(rgb.outputs[0], em.inputs["Color"])
+    em.inputs["Strength"].default_value = 1.0
+    nt.links.new(em.outputs[0], out.inputs["Surface"])
+    me.materials.clear()
+    me.materials.append(mat)
+    me.polygons.foreach_set("material_index", np.zeros(F, np.int32))
+    tmp_obj = bpy.data.objects.new("_fid", me)
+    tmp_obj.matrix_world = obj.matrix_world
+    sc.collection.objects.link(tmp_obj)
+    hidden_before = {o.name: o.hide_render for o in sc.objects}
+    for o in sc.objects:
+        o.hide_render = o is not tmp_obj
+    world = bpy.data.worlds.new("_fid")
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.0
+    cam_data = bpy.data.cameras.new("_fid_cam")
+    cam = bpy.data.objects.new("_fid_cam", cam_data)
+    sc.collection.objects.link(cam)
+    tmp = tempfile.mkdtemp(prefix="seen_")
+    front = np.zeros(F + 1, np.int64)
+    back = np.zeros(F + 1, np.int64)
+    try:
+        sc.render.engine = 'CYCLES'
+        sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.max_bounces = 1, False, 0
+        sc.cycles.filter_width, sc.cycles.use_adaptive_sampling, sc.cycles.pixel_filter_type = 0.01, False, 'BOX'
+        sc.view_settings.view_transform = 'Raw'
+        sc.render.film_transparent = True
+        sc.render.image_settings.file_format = 'OPEN_EXR'
+        sc.render.image_settings.color_depth = '32'
+        sc.render.image_settings.color_mode = 'RGBA'
+        sc.render.resolution_x = sc.render.resolution_y = res
+        sc.render.resolution_percentage = 100
+        sc.world = world
+        V = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get("co", V)
+        V = V.reshape(-1, 3)
+        Mw = np.array(obj.matrix_world)
+        W = V @ Mw[:3, :3].T + Mw[:3, 3]
+        lo, hi = W.min(0), W.max(0)
+        c = Vector(((lo + hi) / 2).tolist())
+        r = float(np.linalg.norm(hi - lo)) / 2
+        cam_data.type = 'ORTHO'
+        cam_data.ortho_scale = 2.05 * r
+        cam_data.clip_end = 10 * r
+        sc.camera = cam
+        for el in elevs:
+            k_az = max(4, int(round(n_az * math.cos(math.radians(el)))))
+            for k in range(k_az):
+                az = math.radians(360.0 * k / k_az + (180.0 / k_az if el % 2 else 0.0))
+                e = math.radians(el)
+                d = Vector((math.cos(e) * math.sin(az), math.cos(e) * math.cos(az), math.sin(e)))
+                cam.location = c + d * (3 * r)
+                cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
+                sc.render.filepath = os.path.join(tmp, "v.exr")
+                bpy.ops.render.render(write_still=True)
+                img = bpy.data.images.load(sc.render.filepath)
+                px = np.empty(res * res * 4, np.float32)
+                img.pixels.foreach_get(px)
+                bpy.data.images.remove(img)
+                px = px.reshape(-1, 4)
+                px = px[px[:, 3] > 0.5]
+                ids = np.rint(px[:, 0]).astype(np.int64).clip(0, F)
+                b = px[:, 1] > 0.5
+                front += np.bincount(ids[~b], minlength=F + 1)
+                back += np.bincount(ids[b], minlength=F + 1)
+    finally:
+        bpy.data.objects.remove(tmp_obj)
+        bpy.data.meshes.remove(me)
+        bpy.data.materials.remove(mat)
+        bpy.data.objects.remove(cam)
+        bpy.data.cameras.remove(cam_data)
+        sc.world = keep["world"]
+        bpy.data.worlds.remove(world)
+        for o in sc.objects:
+            if o.name in hidden_before:
+                o.hide_render = hidden_before[o.name]
+        sc.render.engine, sc.render.resolution_x, sc.render.resolution_y = keep["engine"], keep["x"], keep["y"]
+        sc.render.resolution_percentage, sc.render.film_transparent = keep["pct"], keep["film"]
+        sc.camera, sc.render.filepath = keep["cam"], keep["path"]
+        sc.render.image_settings.file_format = keep["fmt"]
+        sc.render.image_settings.color_mode = keep["mode"]
+        sc.render.image_settings.color_depth = keep["depth"]
+        sc.view_settings.view_transform = keep["view"]
+        for k, v in cyc.items():
+            setattr(sc.cycles, k, v)
+        shutil.rmtree(tmp, ignore_errors=True)
+    return front[1:], back[1:]
+
+
+def drop_hidden(obj, size):
+    """Delete every triangle nobody outside can see (render_sides: seen in no pixel from any direction round
+    and above). Everything seen through a window, a sound opening or a slit stays. Gone: inner walls, floors,
+    stairs, the roof's board layer, the back of a wall behind its glass, the underside. (Rays sent out from
+    each triangle missed most of what is seen through an opening: windows and slits came out see-through.)
+    Returns (triangles removed, share of the area removed)."""
+    front, back = render_sides(obj)
+    seen = (front + back) > 0
+    if not seen.any() or seen.all():
+        return 0, 0.0
+    A = np.empty(len(obj.data.polygons), np.float32)
+    obj.data.polygons.foreach_get("area", A)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(~seen)[0]], context='FACES_ONLY')
+    bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context='EDGES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+    return int((~seen).sum()), float(A[~seen].sum() / max(A.sum(), 1e-30))
+
+
+def orient_by_render(obj):
+    """Turn every triangle to the side the viewers outside see (render_sides): seen more from the back ->
+    turned. Not seen at all: left as it is. Returns the share turned."""
+    front, back = render_sides(obj)
+    flip = back > front
+    if flip.any():
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bm.faces.ensure_lookup_table()
+        bmesh.ops.reverse_faces(bm, faces=[bm.faces[i] for i in np.nonzero(flip)[0]])
+        bm.to_mesh(obj.data)
+        bm.free()
+        obj.data.update()
+    return float(flip.mean())
+
+
 def orient_by_sight(obj, size, n_dirs=48):
     """Turn every triangle to the side it is seen from: rays go into both half-spaces, the side where
     more of them escape is outside. Triangles seen from neither side follow their neighbours."""
@@ -873,6 +1073,120 @@ def collapse_search(low, meter, tol, args, keep_group=None):
     return ok_r, cache, mod
 
 
+def qem_reduce(low, meter, tol, args):
+    """merge: reduce with MeshLab's quadric decimation (qem_worker.py, own process). Blender's Decimate gets
+    stuck on generated meshes (the Dom: no lower than ~35k tris, and folds parts on the way: mean error
+    12 cm); MeshLab's keeps normals from flipping and goes down cleanly (Dom outside: 25k tris with 95 % of the
+    surface within 5.4 cm, 15k within 9 cm). Count = the fewest triangles whose 95 % error stays within
+    --qem-p95 x the allowed error; then the spots it lost by more than 2x the allowed error (door and window
+    recesses, sound openings, pinnacles) get a higher weight and it is made again at that count.
+    Returns the error tuple like reduce_by_shape, or None when pymeshlab is missing (then Blender reduces)."""
+    import shutil
+    import subprocess
+    import tempfile
+    here = os.path.dirname(os.path.abspath(__file__))
+    worker = os.path.join(here, "qem_worker.py")
+    py = args.qem_python or sys.executable
+    env = dict(os.environ)
+    libs = os.path.join(here, "_pylibs")
+    env["PYTHONPATH"] = libs + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env.pop("PYTHONHOME", None)
+    V, T = mesh_arrays(low)
+    F = len(T)
+    tmp = tempfile.mkdtemp(prefix="qem_")
+    try:
+        np.savez(os.path.join(tmp, "in.npz"), V=V, T=T)
+        counts, n = [], F * 0.5
+        while n >= max(args.min_faces, 200):
+            counts.append(int(n))
+            n /= 1.3
+        if not counts:
+            return None
+
+        def load(path):
+            q = np.load(path)
+            return np.asarray(q["V"], np.float64), np.asarray(q["T"], np.int64)
+
+        def run(n, out, weighted=False):
+            r = subprocess.run([py, worker, os.path.join(tmp, "in.npz"), out, "--target", str(n)]
+                               + (["--weighted"] if weighted else []), env=env, capture_output=True, text=True)
+            if r.returncode != 0 or not os.path.exists(out):
+                return (r.stderr or r.stdout).strip().splitlines()[-1:] or ["?"]
+            return None
+
+        limit = args.qem_p95 * tol
+        cache = {}
+
+        def check(i):                                    # each count made from the full mesh: made in steps
+            if i not in cache:                           # (half, a third ...) the rare big errors grow
+                t = time.time()
+                out = os.path.join(tmp, f"c_{counts[i]}.npz")
+                err = run(counts[i], out)
+                if err:
+                    raise RuntimeError(err[0][:160])
+                Vc, Tc = load(out)
+                pc, _ = meter.percentiles(Vc, Tc)
+                cache[i] = pc
+                log(f"    {len(Tc):>9,} tris: 95 % within {pc[0] * 100:.1f} cm, 99 % {pc[1] * 100:.1f} cm "
+                    f"({'ok' if pc[0] <= limit else 'too far'}; {time.time() - t:.0f}s)")
+            return cache[i][0] <= limit
+
+        try:
+            lo_i, hi_i = 0, len(counts) - 1             # counts fall with i; find the last index that is ok
+            if not check(lo_i):
+                best = None
+            elif check(hi_i):
+                best = hi_i
+            else:
+                while hi_i - lo_i > 1:
+                    mid = (lo_i + hi_i) // 2
+                    if check(mid):
+                        lo_i = mid
+                    else:
+                        hi_i = mid
+                best = lo_i
+        except RuntimeError as ex:
+            log(f"  MeshLab decimation not available ({ex}) - reducing with Blender instead. To get it: "
+                f"\"{py}\" -m pip install --target \"{libs}\" pymeshlab")
+            return None
+        if best is None:
+            return None                                 # even half the triangles is too far: Blender's way
+        target = counts[best]
+        Vb, Tb = load(os.path.join(tmp, f"c_{target}.npz"))
+        pb, d1 = meter.percentiles(Vb, Tb)
+        # spots it lost: the original's vertices near those sample points get 30x the weight, made again
+        from mathutils.kdtree import KDTree
+        spots = meter.high_pts[d1 > 2 * tol]
+        if len(spots):
+            kd = KDTree(len(V))
+            for i, v in enumerate(V.tolist()):
+                kd.insert(v, i)
+            kd.balance()
+            W = np.ones(len(V))
+            near = set()
+            for p in spots.tolist():
+                near.update(i for _, i, _ in kd.find_range(p, 2 * tol))
+            W[list(near)] = 30.0
+            np.savez(os.path.join(tmp, "in.npz"), V=V, T=T, W=W)
+            if run(target, os.path.join(tmp, "w.npz"), weighted=True) is None:
+                Vw, Tw = load(os.path.join(tmp, "w.npz"))
+                pw, _ = meter.percentiles(Vw, Tw)
+                log(f"  lost spots ({len(spots):,} of {len(meter.high_pts):,} samples > {2 * tol * 100:.0f} cm off) "
+                    f"weighted, made again: 95 % {pb[0] * 100:.1f} -> {pw[0] * 100:.1f} cm, 99 % {pb[1] * 100:.1f} "
+                    f"-> {pw[1] * 100:.1f} cm")
+                if pw[1] < pb[1] and pw[0] <= max(limit, pb[0]):
+                    Vb, Tb, pb = Vw, Tw, pw
+        me = bpy.data.meshes.new(low.data.name)
+        me.from_pydata(Vb.tolist(), [], Tb.tolist())
+        me.update()
+        replace_mesh(low, me)
+        low.modifiers.clear()
+        low.vertex_groups.clear()
+        return meter.measure(Vb, Tb)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def reduce_by_shape(low, meter, tol, args):
     """Smallest triangle count whose error stays within tol (99 % of the surface) and 3*tol (99.9 %).
     Then the places that lost a detail anyway (more than 2*tol off: fins, thin parts, junctions) keep
@@ -962,7 +1276,13 @@ def finish_low(low, size):
     return len(doubled)
 
 
-def unwrap(obj, margin):
+def unwrap(obj, tex, margin_px=4):
+    """Smart UV Project + pack. The gap between islands is margin_px texture pixels (FRACTION). Blender's default
+    margin is SCALED, which grows with the number of islands: a merge low poly has 10-20k islands (every edge
+    over --smooth-angle is split), and with margin 0.003 SCALED the Dom's 61k-tris low poly used 1.6 % of its
+    texture (texel 33 cm); with 4 px FRACTION 37 % (texel 7 cm). The vox_press low poly: 26 % -> 51 %.
+    Returns the share of the texture the islands cover."""
+    margin = margin_px / float(tex)
     select_only([obj])
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
@@ -970,12 +1290,21 @@ def unwrap(obj, margin):
                              correct_aspect=True, scale_to_bounds=False)
     try:
         try:                                            # concave shapes pack tighter (more texels per face)
-            bpy.ops.uv.pack_islands(rotate=True, margin=margin, shape_method='CONCAVE')
+            bpy.ops.uv.pack_islands(rotate=True, margin=margin, shape_method='CONCAVE', margin_method='FRACTION')
         except TypeError:
             bpy.ops.uv.pack_islands(rotate=True, margin=margin)
     except (RuntimeError, TypeError) as e:
         log(f"  (pack islands skipped: {e})")
     bpy.ops.object.mode_set(mode='OBJECT')
+    uv = np.empty(len(obj.data.loops) * 2, np.float32)
+    obj.data.uv_layers.active.data.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2)
+    used = 0.0
+    for poly in obj.data.polygons:                      # shoelace per face
+        i = np.arange(poly.loop_start, poly.loop_start + poly.loop_total)
+        x, y = uv[i, 0], uv[i, 1]
+        used += abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))) / 2
+    return used
 
 
 def align_low(low, high, size):
@@ -1996,15 +2325,27 @@ def process(path, args):
     if args.method == "auto" and not args.low:
         args = argparse.Namespace(**vars(args))       # this building only
         op = openness(high, size)
-        args.method = "merge" if op <= args.open_max else "vox_press"
+        open_max, why = args.open_max, ""
+        if metres and args.fine_cell_cm > 0:          # big building: vox_press's grid is coarse -> it melts more
+            want = size / (args.detail_cm / 100) if args.detail_cm else args.detail
+            grid_cell = size / min(600.0, max(40.0, want))
+            f = grid_cell / (args.fine_cell_cm / 100)
+            if f > 1:
+                open_max = args.open_max * f
+                why = (f" = {args.open_max:g} x {f:.1f}, because vox_press's grid cell would be {unit(grid_cell)}"
+                       f" here, over {args.fine_cell_cm:g} cm")
+        args.method = "merge" if op <= open_max else "vox_press"
         args.no_repair = args.method == "merge"
         log(f"generated surface: {op:.1f} open edge (length x size / area after welding; merge up to "
-            f"{args.open_max:g}) -> {args.method}" + ("" if args.method == "merge" else
+            f"{open_max:.0f}{why}) -> {args.method}" + ("" if args.method == "merge" else
             " - NOTE: the generator left this surface badly open; making it again (other seed) may be better"))
     if args.planar is None:
         args.planar = 8.0 if args.method in ("flat", "vox_press") else 0.0
     if args.method == "merge" and not args.error_cm and metres:
-        tol = 0.03                                    # merge: 3 cm (raised to 3x the ripple below)
+        tol = max(0.03, args.merge_error * size)      # merge: 3 cm, big buildings a share of their size
+        if tol > 0.03:                                # (raised to 3x the ripple below)
+            log(f"merge: allowed error {unit(tol)} ({args.merge_error * 100:g} % of the size; 3 cm up to "
+                f"{0.03 / args.merge_error:.0f} m)")
     prepare_high(high, size, args.smooth_angle)
     repaired = not args.low and not args.no_repair
     flat = repaired and args.method in ("flat", "vox_press")       # both work on a grid of --detail cells
@@ -2052,6 +2393,18 @@ def process(path, args):
             if closed or left:
                 log(f"holes in the surface (from the generator): {closed:,} closed, {left:,} left open "
                     f"({time.time() - t:.0f}s; --keep-holes: don't close)")
+        if not repaired and not args.keep_inside:
+            t = time.time()
+            n0 = len(low.data.polygons)
+            gone, share = drop_hidden(low, size)
+            capped = fill_holes(low, size)[0] if gone and not args.keep_holes else 0
+            log(f"inside + underside removed (seen from nowhere outside: inner walls, floors, stairs, layers under roofs): "
+                f"{gone:,} of {n0:,} triangles, {share * 100:.0f} % of the surface; {capped:,} openings this left "
+                f"capped ({time.time() - t:.0f}s; --keep-inside: don't)")
+            if gone:
+                del meter                               # the error counts only what is seen from outside
+                gc.collect()
+                meter = ErrorMeter(low)
         if flat and args.method == "vox_press":
             grid = vox_press_lowpoly(low, high, size, cells, args)
             e = meter.measure(*mesh_arrays(low))        # against the rebuilt (not flattened) surface
@@ -2060,14 +2413,26 @@ def process(path, args):
             tidy(low, grid, args)
             e = meter.measure(*mesh_arrays(low))        # against the rebuilt (not flattened) surface
         else:
-            e = reduce_by_shape(low, meter, tol, args)
+            e = None
+            if args.method == "merge" and args.reducer != "blender":
+                t = time.time()
+                e = qem_reduce(low, meter, tol, args)
+                if e is not None:
+                    log(f"  reduced with MeshLab: {len(low.data.polygons):,} tris ({time.time() - t:.0f}s; "
+                        f"--reducer blender: Blender's Decimate)")
+            if e is None:
+                e = reduce_by_shape(low, meter, tol, args)
         finish_low(low, size)
         if not args.keep_holes:
             fill_holes(low, size)                       # what reducing opened (removed folded bits)
         t = time.time()
-        flipped, unseen, dropped = orient_by_sight(low, size)
-        log(f"faces turned outward: {flipped * 100:.1f} % turned; {dropped:,} triangles of hidden inner "
-            f"parts removed ({time.time() - t:.0f}s)")
+        if args.method == "merge" and not args.keep_inside:     # what viewers outside see decides
+            flipped = orient_by_render(low)
+            log(f"faces turned to the side seen from outside: {flipped * 100:.1f} % turned ({time.time() - t:.0f}s)")
+        else:
+            flipped, unseen, dropped = orient_by_sight(low, size)
+            log(f"faces turned outward: {flipped * 100:.1f} % turned; {dropped:,} triangles of hidden inner "
+                f"parts removed ({time.time() - t:.0f}s)")
         smooth_by_angle(low, args.smooth_angle)
         hf = orient_like(high, low, size)
         smooth_by_angle(high, args.smooth_angle)
@@ -2080,9 +2445,12 @@ def process(path, args):
         split_sharp_edges(low)
     if not low.data.uv_layers:
         t = time.time()
-        unwrap(low, margin=0.003)
-        log(f"new UVs: {time.time() - t:.0f}s")
+        tex = args.tex or min(8192, max(2048, biggest_texture(high)))
+        used = unwrap(low, tex)
+        log(f"new UVs: islands cover {used * 100:.0f} % of the {tex} px texture ({time.time() - t:.0f}s)")
     extrusion = min(max(2.0 * e[1], 0.002 * size), 0.05 * size)
+    if args.method == "merge" and not args.low:         # a few lost bits (99.9 %) must not push the bake's
+        extrusion = min(extrusion, max(4 * tol, 0.003 * size))   # start metres out (onto other parts)
     if flat:                                            # pressed relief: the bake must start in front of it
         reach = max(args.relief, args.vox if args.method == "vox_press" else 0.0) * size / cells
         extrusion = min(max(1.2 * reach, 0.003 * size), 0.05 * size)
@@ -2100,11 +2468,65 @@ def process(path, args):
             json.dump(chk, f, indent=1)
         log(f"look check ({time.time() - t:.0f}s, lower is better): see-through {chk['holes'] * 100:.1f} %, "
             f"outline {chk['outline'] * 100:.1f} %, colour {chk['colour'] * 100:.1f} % -> {chk['score']:.3f}"
-            + ("  NOTE: looks off - check this building" if chk["score"] > 0.06 else ""))
+            + ("  NOTE: looks off - check this building" if chk["score"] > LOOK_NOTE else ""))
     if args.blend:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out_dir, name + ".blend"), copy=True)
     log(f"saved {out} ({time.time() - t0:.0f}s)")
     return name, len(T), tris, unit(e[0]), time.time() - t0
+
+
+def process_best(path, args):
+    """process(); with --method auto, when the look check flags the result, make it the other way too
+    (merge <-> vox_press) and keep the one with the lower look check score. Neither way wins everywhere:
+    vox_press melts big buildings (its grid grows with the size), merge copies a badly torn surface."""
+    r = process(path, args)
+    if not r or args.method != "auto" or args.low or args.no_look_check or args.no_second_try:
+        return r
+    name = os.path.splitext(os.path.basename(path))[0]
+    out_dir = os.path.abspath(args.out) if args.out else os.path.join(os.path.dirname(path), "lowpoly_blender")
+    out, cj = os.path.join(out_dir, name + ".glb"), os.path.join(out_dir, name + "_check.json")
+    try:
+        with open(cj) as fh:
+            first = json.load(fh)
+    except (OSError, ValueError):
+        return r
+    if first.get("score", 0) <= LOOK_NOTE:
+        return r
+    other = "merge" if first.get("method") != "merge" else "vox_press"
+    log(f"{name}: the look check flagged the {first.get('method')} low poly ({first['score']:.3f} > {LOOK_NOTE:g}) "
+        f"-> making it with {other} too, keeping the better one (--no-second-try: don't)")
+    keep_glb, keep_cj = os.path.join(out_dir, name + "__try1.glb"), os.path.join(out_dir, name + "__try1_check.json")
+    os.replace(out, keep_glb)
+    os.replace(cj, keep_cj)
+    a2 = argparse.Namespace(**vars(args))
+    a2.method, a2.no_repair, a2.planar, a2.overwrite = other, other == "merge", None, True
+    try:
+        r2 = process(path, a2)
+        with open(cj) as fh:
+            second = json.load(fh)
+    except Exception as ex:  # noqa: BLE001 - the first result is still good to use
+        log(f"{name}: making it with {other} failed ({ex}) - keeping the {first.get('method')} low poly")
+        os.replace(keep_glb, out)
+        os.replace(keep_cj, cj)
+        return r
+    if second.get("score", 1) < first["score"]:
+        best, worse, res = second, first, r2
+        alt = os.path.join(out_dir, f"{name}.{first.get('method')}.glb")
+        os.replace(keep_glb, alt)
+        os.remove(keep_cj)
+    else:
+        best, worse, res = first, second, r
+        alt = os.path.join(out_dir, f"{name}.{other}.glb")
+        os.replace(out, alt)
+        os.replace(keep_glb, out)
+        os.replace(keep_cj, cj)
+    best["other"] = {k: worse.get(k) for k in ("method", "tris", "score", "holes", "outline", "colour")}
+    best["other"]["file"] = os.path.basename(alt)
+    with open(cj, "w") as fh:
+        json.dump(best, fh, indent=1)
+    log(f"{name}: kept {best['method']} ({best['tris']:,} tris, look {best['score']:.3f}) over {worse['method']} "
+        f"({worse['tris']:,} tris, look {worse['score']:.3f}; saved as {os.path.basename(alt)})")
+    return res
 
 
 def main():
@@ -2116,7 +2538,7 @@ def main():
     done = []
     for f in files:
         try:
-            r = process(f, args)
+            r = process_best(f, args)
             if r:
                 done.append(r)
         except Exception as ex:  # noqa: BLE001 - keep going with the next building
