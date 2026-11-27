@@ -196,7 +196,9 @@ def parse_args():
     p.add_argument("--repair-depth", type=int, default=0,
                    help="detail of the rebuilt surface: 9 = 460 cells across the model, 10 = 920 (0 = auto)")
     p.add_argument("--min-faces", type=int, default=300)
-    p.add_argument("--max-faces", type=int, default=0)
+    p.add_argument("--max-faces", type=int, default=0,
+                   help="most triangles of the low poly; merge takes this count even when --error would need more "
+                        "(mapgen_auto.py sets it from the building's size for ordinary buildings)")
     p.add_argument("--tex", type=int, default=0, help="texture size (0 = like the original, >= 2048)")
     p.add_argument("--maps", nargs="+", default=["color", "normal", "roughness"],
                    choices=["color", "normal", "roughness"],
@@ -1097,6 +1099,8 @@ def qem_reduce(low, meter, tol, args):
     try:
         np.savez(os.path.join(tmp, "in.npz"), V=V, T=T)
         counts, n = [], F * 0.5
+        if args.max_faces:                              # a cap: counts start there (taken if nothing below fits)
+            n = min(n, float(args.max_faces))
         while n >= max(args.min_faces, 200):
             counts.append(int(n))
             n /= 1.3
@@ -1149,6 +1153,10 @@ def qem_reduce(low, meter, tol, args):
             log(f"  MeshLab decimation not available ({ex}) - reducing with Blender instead. To get it: "
                 f"\"{py}\" -m pip install --target \"{libs}\" pymeshlab")
             return None
+        if best is None and args.max_faces:            # the cap wins over the error goal
+            best = 0
+            log(f"  --max-faces {args.max_faces:,}: taken although 95 % of the surface is within "
+                f"{cache[0][0] * 100:.1f} cm (goal {limit * 100:.1f} cm) - the texture and normal map carry the rest")
         if best is None:
             return None                                 # even half the triangles is too far: Blender's way
         target = counts[best]
