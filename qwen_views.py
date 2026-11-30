@@ -36,6 +36,9 @@ other photos of the building count as the nearest ones. Qwen itself gets no degr
                          kept, the detail (windows, roof tiles, stone) is drawn new instead of kept as it is
     --faithful           with --redraw: invent nothing - no half-timbering, trims, balconies, dormers ... that the
                          scan does not show (plain --redraw may add them: richer, but not the real building)
+    --storeys 4          it has 4 full storeys (OSM building:levels): Qwen keeps the rows of windows the picture
+                         shows and draws at least 4 (--roof-storeys 1: one more in the roof; --roof flat: keep the
+                         roof shape)
     --refs 2|3           also show Qwen the nearest other photos (to see what is hidden; default 1 = only its own)
     --views 45 135       only the photos at these angles
     --seed 7             another try
@@ -121,6 +124,31 @@ REDRAW_FAITHFUL = {
        "the wall, with its frame and bars drawn on the glass - never a black hole, never an empty opening one can "
        "look through. No blur, no smears, no noise, no text, no labels, no frame.",
 }
+# --storeys / --roof-storeys / --roof: the storey count is kept (Qwen drew Riemekestr. 5 with 2 storeys instead of
+# the 4 rows of windows of its street side, and Koenigstrasse 25 with 3 + a pitched roof instead of 4 + flat)
+STOREYS = ("Keep the number of storeys exactly as Picture 1 shows it: count the rows of windows one above the other "
+           "on its walls and draw that many rows on every wall up to the eaves - not fewer, not more.")
+STOREYS_OSM = (" It has {n} full storeys{roof}, so draw at least {n} rows of windows below the eaves; where Picture 1 "
+               "shows more rows on a side (the ground falls away there, a raised basement), keep the rows of the "
+               "picture.")
+ROOF_STOREYS = " and {r} more in the roof (dormers or roof windows)"  # "and one more in the roof"
+ROOF_KEEP = {"flat": " Its roof is flat: keep it flat, do not draw a pitched roof on it."}
+ROOF_KEEP_ANY = " Its roof is {shape}: keep that roof shape."
+
+
+def storeys_line(n=None, r=None, shape=None):
+    """the storey / roof sentence of the prompt (None: nothing known)"""
+    if not n and not shape:
+        return None
+    word = lambda k: ("one two three four five six seven eight nine ten".split()[k - 1] if 1 <= k <= 10 else str(k))
+    text = STOREYS
+    if n:
+        text += STOREYS_OSM.format(n=word(n), roof=ROOF_STOREYS.format(r=word(r)) if r else "")
+    if shape:
+        text += ROOF_KEEP.get(shape, ROOF_KEEP_ANY.format(shape=shape.replace("_", " ")))
+    return text
+
+
 # fit, clean run: Picture 1 is already cropped around the building
 FIT_LINE = ("The building already fills almost all of Picture 1: keep every part of it inside the picture, "
             "nothing of it cut off at the edges.")
@@ -144,8 +172,9 @@ def deg(a):
     return f"{a:g}"
 
 
-def build_clean_prompt(refs, hint=None, fit=False, redraw=False, faithful=False):
-    """Same-view clean-up of refs[0]; refs[1:] (other photos of the building) only help to see what is hidden."""
+def build_clean_prompt(refs, hint=None, fit=False, redraw=False, faithful=False, storeys=None):
+    """Same-view clean-up of refs[0]; refs[1:] (other photos of the building) only help to see what is hidden.
+    storeys: the storey / roof sentence (storeys_line), put after the 'keep the layout' line."""
     swap = REDRAW_FAITHFUL if faithful else REDRAW
     target = "the main building in the centre of the picture" + (f" ({hint})" if hint else "")
     lines = []
@@ -154,6 +183,8 @@ def build_clean_prompt(refs, hint=None, fit=False, redraw=False, faithful=False)
         lines.append(f"{others} the same building from other sides. Use {it} only to see which parts belong to the "
                      f"building and what is hidden in Picture 1; do not take {'its' if it == 'it' else 'their'} viewpoint.")
     clean = [(swap.get(i, s) if redraw else s).format(target=target) for i, s in enumerate(CLEAN)]
+    if storeys:
+        clean.insert(4, storeys)                                     # after "keep the building / its layout"
     if fit:
         clean.insert(1, FIT_LINE)
     return "\n".join(lines + clean)
@@ -612,6 +643,10 @@ def main():
     p.add_argument("--clean", action="store_true", help=argparse.SUPPRESS)   # accepted and ignored (qwen_batch.py passes it)
     p.add_argument("--hint", help="what the building is, e.g. 'the cathedral with the tall green spire' "
                                   "(helps when it touches other buildings)")
+    p.add_argument("--storeys", type=int, help="full storeys below the eaves (OSM building:levels): Qwen draws at "
+                                                "least that many rows of windows and keeps the rows the picture shows")
+    p.add_argument("--roof-storeys", type=int, help="storeys in the roof (OSM roof:levels)")
+    p.add_argument("--roof", help="roof shape to keep (OSM roof:shape: flat, gabled, hipped ...)")
     p.add_argument("--redraw", action="store_true",
                    help="for blurry pictures (renderings of a 3D scan): keep shape, layout and colours, draw the detail new")
     p.add_argument("--faithful", action="store_true",
@@ -677,7 +712,9 @@ def main():
             continue
         others = sorted((pa for pa in photos if pa[0] != f), key=lambda pa: angdist(pa[1], t))
         refs = [(f, t)] + others[:a.refs - 1]
-        jobs.append((t, refs, build_clean_prompt(refs, a.hint, a.fit, a.redraw, a.faithful), out / f"{name}_az{az_name(t)}.png",
+        jobs.append((t, refs, build_clean_prompt(refs, a.hint, a.fit, a.redraw, a.faithful,
+                                                 storeys_line(a.storeys, a.roof_storeys, a.roof)),
+                     out / f"{name}_az{az_name(t)}.png",
                      size if (size or a.fit) else size_like(f)))
     if not jobs:
         sys.exit("no photo at the angles given with --views")
