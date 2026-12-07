@@ -105,7 +105,7 @@ REDRAW = {
        "has there - crisp windows with frames and glass in regular rows, doors, roof tiles or slates, gutters, "
        "cornices, stone, brick or plaster with real texture, straight walls and clean edges. Every window is "
        "closed: a flat pane of grey-blue glass that reflects the sky, set slightly back in the wall, with its frame "
-       "and bars drawn on the glass - never a black hole, never an empty opening one can look through. No blur, "
+       "and bars, where it has them, drawn on the glass - never a black hole, never an empty opening one can look through. No blur, "
        "no smears, no noise, no text, no labels, no frame.",
 }
 # --redraw --faithful: as sharp as --redraw, but nothing invented. Plain --redraw drew half-timbering onto a plain
@@ -121,17 +121,58 @@ REDRAW_FAITHFUL = {
        "Where the scan is blurred, draw the simplest real detail that fits what is there: crisp windows with "
        "frames and glass where the scan shows windows, roof tiles or slates, gutters, straight walls and clean "
        "edges. Every window is closed: a flat pane of grey-blue glass that reflects the sky, set slightly back in "
-       "the wall, with its frame and bars drawn on the glass - never a black hole, never an empty opening one can "
+       "the wall, with its frame (and bars, where it has them) drawn on the glass - never a black hole, never an empty opening one can "
        "look through. No blur, no smears, no noise, no text, no labels, no frame.",
 }
+# --style: the detail Qwen draws where the scan does not show it (with --redraw) should look like Paderborn, not
+# like buildings from elsewhere (2026-12-04). One line names the city and its building style; a preset adds the
+# age of the building. Anything else given to --style is used as its own sentence after the region line.
+STYLE_REGION = ("The building stands in Paderborn, Westphalia, in Germany. Wherever you draw detail that Picture 1 "
+                "does not show clearly, draw it in the style of Paderborn and Westphalia, the way buildings of this "
+                "kind are built there: German casement and tilt-and-turn windows, German clay or concrete roof "
+                "tiles, German render and brick, German doors, dormers and gutters.")
+STYLES = {
+    "de": "",
+    "rebuilt": ("It is a plain building of the 1950s reconstruction of a German town centre: smooth render in "
+                "warm, earthy pastel colours (off-white, beige, pale yellow, pale red), regular rows of upright "
+                "rectangular windows, a steep roof of red clay tiles with few dormers, shop windows on the ground "
+                "floor only where Picture 1 shows them; very few ornaments, no half-timbering."),
+    "postwar": ("It is a plain West German building of the 1960s or 1970s: smooth render in white, cream or light "
+                "grey, or red-brown clinker brick; wide rectangular windows with one or two large panes in white or "
+                "brown frames (no small panes); a plain front door under a small flat canopy; a gabled, mono-pitch "
+                "or flat roof of concrete tiles in anthracite, dark brown or red with a short overhang and plain "
+                "gutters. No half-timbering, no wooden beams on the walls, no decorative trims or ornaments."),
+    "late": ("It is a German suburban house of the 1980s to 2000s: smooth white or pastel render, sometimes red or "
+             "brown clinker brick on parts of the walls; white windows with one or two casements, often with "
+             "roller-shutter boxes; roof windows set into the roof slopes; a roof of concrete or clay tiles in red, "
+             "brown or anthracite; a small canopy over the front door. No half-timbering, no ornaments."),
+    "oldtown": ("It is a historic building of a German old town in Westphalia: plastered or sandstone walls with "
+                "stone window frames, casement windows divided into a few panes, steep roofs of red clay tiles or "
+                "dark slate with German dormers; half-timbering only where Picture 1 shows it."),
+    "modern": ("It is a contemporary German building, built after 2010: smooth white or grey render, clinker "
+               "brick or panel cladding, large windows and floor-to-ceiling glass with slim dark grey aluminium "
+               "frames, flat or low-pitched roofs, no ornaments."),
+}
+
+
+def style_line(style="de"):
+    """the region / style sentence of the --redraw prompt (None: --style none)"""
+    if not style or style.strip().lower() == "none":
+        return None
+    extra = STYLES.get(style.strip().lower(), style.strip())
+    return STYLE_REGION + (" " + extra if extra else "")
+
+
 # --storeys / --roof-storeys / --roof: the storey count is kept (Qwen drew Riemekestr. 5 with 2 storeys instead of
 # the 4 rows of windows of its street side, and Koenigstrasse 25 with 3 + a pitched roof instead of 4 + flat)
 STOREYS = ("Keep the number of storeys exactly as Picture 1 shows it: count the rows of windows one above the other "
            "on its walls and draw that many rows on every wall up to the eaves - not fewer, not more.")
-STOREYS_OSM = (" It has {n} full storeys{roof}, so draw at least {n} rows of windows below the eaves; where Picture 1 "
+STOREYS_OSM = (" It has {n} full {storeys}{roof}, so draw at least {n} {rows} of windows below the eaves; where Picture 1 "
                "shows more rows on a side (the ground falls away there, a raised basement), keep the rows of the "
                "picture.")
-ROOF_STOREYS = " and {r} more in the roof (dormers or roof windows)"  # "and one more in the roof"
+# "and one more inside the roof". Was "(dormers or roof windows)": with roof:levels=2 Qwen drew rows of dormers on
+# top of extra storeys (Beverunger Weg 46: 1 storey + roof drawn as 3 storeys + dormers, model 15 m vs 8.8 m)
+ROOF_STOREYS = " and {r} more inside the roof, under its slopes (lit by roof windows or a few small dormers)"
 ROOF_KEEP = {"flat": " Its roof is flat: keep it flat, do not draw a pitched roof on it."}
 ROOF_KEEP_ANY = " Its roof is {shape}: keep that roof shape."
 
@@ -143,7 +184,8 @@ def storeys_line(n=None, r=None, shape=None):
     word = lambda k: ("one two three four five six seven eight nine ten".split()[k - 1] if 1 <= k <= 10 else str(k))
     text = STOREYS
     if n:
-        text += STOREYS_OSM.format(n=word(n), roof=ROOF_STOREYS.format(r=word(r)) if r else "")
+        text += STOREYS_OSM.format(n=word(n), roof=ROOF_STOREYS.format(r=word(r)) if r else "",
+                                   storeys="storey" if n == 1 else "storeys", rows="row" if n == 1 else "rows")
     if shape:
         text += ROOF_KEEP.get(shape, ROOF_KEEP_ANY.format(shape=shape.replace("_", " ")))
     return text
@@ -172,9 +214,12 @@ def deg(a):
     return f"{a:g}"
 
 
-def build_clean_prompt(refs, hint=None, fit=False, redraw=False, faithful=False, storeys=None):
+def build_clean_prompt(refs, hint=None, fit=False, redraw=False, faithful=False, storeys=None, style=None,
+                       describe=None):
     """Same-view clean-up of refs[0]; refs[1:] (other photos of the building) only help to see what is hidden.
-    storeys: the storey / roof sentence (storeys_line), put after the 'keep the layout' line."""
+    storeys: the storey / roof sentence (storeys_line), put after the 'keep the layout' line.
+    describe: facts about this building (--describe: era, size, roof pitch, eaves / ridge height), after that.
+    style: the region / style sentence (style_line), put before the 'draw the detail' line (only with redraw)."""
     swap = REDRAW_FAITHFUL if faithful else REDRAW
     target = "the main building in the centre of the picture" + (f" ({hint})" if hint else "")
     lines = []
@@ -183,8 +228,12 @@ def build_clean_prompt(refs, hint=None, fit=False, redraw=False, faithful=False,
         lines.append(f"{others} the same building from other sides. Use {it} only to see which parts belong to the "
                      f"building and what is hidden in Picture 1; do not take {'its' if it == 'it' else 'their'} viewpoint.")
     clean = [(swap.get(i, s) if redraw else s).format(target=target) for i, s in enumerate(CLEAN)]
+    if style and redraw:
+        clean.insert(6, style)                                       # before "draw what a real building has there"
+    if describe:
+        clean.insert(4, describe.strip())                           # after "keep the building / its layout" ...
     if storeys:
-        clean.insert(4, storeys)                                     # after "keep the building / its layout"
+        clean.insert(4, storeys)                                     # ... with the storey sentence before it
     if fit:
         clean.insert(1, FIT_LINE)
     return "\n".join(lines + clean)
@@ -649,6 +698,13 @@ def main():
     p.add_argument("--roof", help="roof shape to keep (OSM roof:shape: flat, gabled, hipped ...)")
     p.add_argument("--redraw", action="store_true",
                    help="for blurry pictures (renderings of a 3D scan): keep shape, layout and colours, draw the detail new")
+    p.add_argument("--style", default="de",
+                   help="with --redraw: building style of the detail Qwen draws. de (default: German, Paderborn), "
+                        "oldtown (historic, before 1919), rebuilt (1950s reconstruction of the centre), postwar "
+                        "(1960s-70s), late (suburban 1980s-2000s), modern (after 2010), none (no style sentence), or "
+                        "your own sentence in quotes (added after the German region sentence)")
+    p.add_argument("--describe", help="facts about this building for the prompt, e.g. from describe.py: era, size, "
+                                      "roof pitch, eaves and ridge height")
     p.add_argument("--faithful", action="store_true",
                    help="with --redraw: invent nothing (no half-timbering, trims, balconies ... that the scan does "
                         "not show); plain --redraw may add such detail")
@@ -713,7 +769,8 @@ def main():
         others = sorted((pa for pa in photos if pa[0] != f), key=lambda pa: angdist(pa[1], t))
         refs = [(f, t)] + others[:a.refs - 1]
         jobs.append((t, refs, build_clean_prompt(refs, a.hint, a.fit, a.redraw, a.faithful,
-                                                 storeys_line(a.storeys, a.roof_storeys, a.roof)),
+                                                 storeys_line(a.storeys, a.roof_storeys, a.roof), style_line(a.style),
+                                                 a.describe),
                      out / f"{name}_az{az_name(t)}.png",
                      size if (size or a.fit) else size_like(f)))
     if not jobs:
